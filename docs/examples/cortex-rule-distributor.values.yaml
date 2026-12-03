@@ -1,0 +1,6 @@
+ruler:
+  url: http://cortex-ruler.monitoring.svc:8080
+  apiPath: /api/v1/rules
+watch:
+  namespaceSelector: observability.addons.projectcapsule.dev/rules=enabled
+  standaloneOrgs: [platform]

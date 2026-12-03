@@ -1,0 +1,17 @@
+# Shared, platform-owned collector endpoint. Restrict access through your network.
+config:
+  backend:
+    url: http://loki-gateway.monitoring.svc/loki/api/v1/push
+  selector:
+    matchLabels:
+      observability.addons.projectcapsule.dev/enabled: "true"
+  serviceAccountAuth:
+    enabled: false
+  tenant:
+    labels: [namespace]
+    setHeader: true
+    header: X-Scope-OrgID
+    labelRemove: false
+    default: ""
+    setNamespaceAsDefault: false
+    acceptAll: false

@@ -1,0 +1,58 @@
+name: Publish image with Task
+description: Publish a multi-platform image, attach its SBOM and sign its immutable reference.
+inputs:
+  component:
+    description: One of the six command/image names.
+    required: true
+  version:
+    description: Release image tag without the v prefix.
+    required: true
+  registry:
+    description: OCI registry host.
+    default: ghcr.io
+  registry-username:
+    description: OCI username.
+    required: true
+  registry-password:
+    description: OCI token.
+    required: true
+outputs:
+  digest:
+    description: Published sha256 digest for provenance.
+    value: ${{ steps.push.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/setup
+    - name: Login
+      shell: bash
+      env:
+        REGISTRY: ${{ inputs.registry }}
+        REGISTRY_USERNAME: ${{ inputs.registry-username }}
+        REGISTRY_PASSWORD: ${{ inputs.registry-password }}
+      run: task image:login
+    - name: Publish and sign
+      id: push
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.component }}
+        VERSION: ${{ inputs.version }}
+        REGISTRY: ${{ inputs.registry }}
+        REPOSITORY: ${{ github.repository }}
+      run: |
+        case "$COMPONENT" in
+          cortex-proxy|loki-proxy|read-proxy|grafana-org-sync|cortex-rule-distributor|otlp-proxy) ;;
+          *) echo 'Invalid image component' >&2; exit 1 ;;
+        esac
+        mkdir -p "$RUNNER_TEMP/sbom/$COMPONENT"
+        reference=$(task "image:push:$COMPONENT" KO_TAGS="$VERSION,latest" SBOM_DIR="$RUNNER_TEMP/sbom/$COMPONENT")
+        digest=${reference##*@}
+        [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo 'ko did not return an immutable image reference' >&2; exit 1; }
+        cosign sign --yes "$reference"
+        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+    - name: Retain SBOM artifacts
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: sbom-${{ inputs.component }}
+        path: ${{ runner.temp }}/sbom/${{ inputs.component }}
+        if-no-files-found: error

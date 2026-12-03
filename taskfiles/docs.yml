@@ -1,0 +1,55 @@
+version: '3'
+vars:
+  DOCS_BASE_URL: '{{.DOCS_BASE_URL | default "https://observability.addons.projectcapsule.dev/"}}'
+  DOCS_DEST: '{{.DOCS_DEST | default (printf "%s/dist/docs" .ROOT_DIR)}}'
+tasks:
+  install:
+    desc: Install the locked Doks and Mermaid dependencies.
+    dir: docs
+    run: once
+    status:
+      - >-
+        python3 -c 'import hashlib,pathlib;
+        p=pathlib.Path;
+        assert p("node_modules/.observability-lock.sha256").read_text().split()[0]
+        == hashlib.sha256(p("package-lock.json").read_bytes()).hexdigest()'
+    cmds:
+      - npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - >-
+        python3 -c 'import hashlib,pathlib;
+        p=pathlib.Path;
+        p("node_modules/.observability-lock.sha256").write_text(
+        hashlib.sha256(p("package-lock.json").read_bytes()).hexdigest()+"\n")'
+  build:
+    desc: Build Hugo/Doks documentation into dist/docs.
+    deps: [':tools:hugo']
+    env:
+      DOCS_BASE_URL: '{{.DOCS_BASE_URL}}'
+      DOCS_DEST: '{{.DOCS_DEST}}'
+    cmds:
+      - task: install
+      - PATH="{{.LOCALBIN}}:$PATH" npm --prefix docs run build -- --baseURL "$DOCS_BASE_URL" --destination "$DOCS_DEST"
+  serve:
+    desc: Preview documentation at http://localhost:1313.
+    deps: [':tools:hugo']
+    cmds:
+      - task: install
+      - PATH="{{.LOCALBIN}}:$PATH" npm --prefix docs run dev -- --baseURL http://localhost:1313/
+  examples:
+    desc: Validate Alloy/Prometheus and Vector examples; test Vector tenant routing in isolated containers.
+    deps: [':tools:docker']
+    cmds: [bash scripts/check-collector-examples.sh]
+  check:
+    desc: Build and validate internal links and fragments at root and subpath URLs.
+    cmds:
+      - task: install
+      - node docs/scripts/check-diagrams.mjs
+      - |
+        scratch=$(mktemp -d)
+        trap 'rm -rf "$scratch"' EXIT
+        for prefix in root observability; do
+          base=https://docs.example.test/
+          if [[ "$prefix" != root ]]; then base="${base}${prefix}/"; fi
+          DOCS_BASE_URL="$base" DOCS_DEST="$scratch/$prefix" task docs:build
+          python3 scripts/check-docs.py --root "$scratch/$prefix" --base-url "$base"
+        done

@@ -1,0 +1,26 @@
+{
+  "name": "observability-tenancy-docs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Installation, architecture and usage for the observability tenancy components",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "build": "hugo --minify --panicOnWarning --noBuildLock",
+    "dev": "hugo server --disableFastRender"
+  },
+  "dependencies": {
+    "@tabler/icons": "3.48.0",
+    "@thulite/doks-core": "1.9.4",
+    "@thulite/images": "3.3.4",
+    "@thulite/inline-svg": "1.2.2",
+    "@thulite/seo": "2.4.4",
+    "mermaid": "11.12.0",
+    "sass-embedded": "1.105.1"
+  },
+  "type": "module",
+  "devDependencies": {
+    "jsdom": "27.4.0"
+  }
+}

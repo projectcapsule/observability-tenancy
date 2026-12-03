@@ -1,0 +1,64 @@
+version: '3'
+vars:
+  KIND_CLUSTER: '{{.KIND_CLUSTER | default "observability-addon"}}'
+  KIND_NODE_IMAGE: '{{.KIND_NODE_IMAGE | default "kindest/node:v1.37.0"}}'
+env:
+  KIND_CLUSTER: '{{.KIND_CLUSTER}}'
+  KIND_NODE_IMAGE: '{{.KIND_NODE_IMAGE}}'
+tasks:
+  default:
+    desc: Build images and run the full suite in a disposable Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh run]
+  build:
+    desc: Create and install the development Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh build]
+  exec:
+    desc: Run e2e tests against only the named Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh exec]
+  destroy:
+    desc: Delete only the named Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh destroy]
+  install:
+    desc: Build images and install all development dependencies and ingestion proxies.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh install]
+  install:distro:
+    desc: Install the Flux development distribution.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh install:distro]
+  install:cortex:
+    desc: Install the metrics proxy in the named Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh install:cortex]
+  install:loki:
+    desc: Install the logs proxy in the named Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh install:loki]
+  load:cortex:
+    desc: Load the metrics proxy image into the named Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh load:cortex]
+  load:loki:
+    desc: Load the logs proxy image into the named Kind cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh load:loki]
+  wait:
+    desc: Wait for development HelmReleases to become Ready.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh wait]
+  read-proxy:
+    desc: Run scoped read-proxy tests in a disposable cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh read-proxy]
+  grafana-org-sync:
+    desc: Run scoped Grafana OAuth and read-proxy tests in a disposable cluster.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh grafana-org-sync]
+  otlp-proxy:
+    desc: Run real Kubernetes writer authentication and OTLP HTTP/gRPC contracts in isolation.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh otlp-proxy]

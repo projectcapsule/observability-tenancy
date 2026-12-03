@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    observability.addons.projectcapsule.dev/authorization: "true"
+    observability.addons.projectcapsule.dev/rules: enabled
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: team-a-observability
+  namespace: monitoring
+rules:
+  - apiGroups: [observability.projectcapsule.dev]
+    resources: [organizations]
+    resourceNames: [team-a]
+    verbs: [query, grafana-editor]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team-a-observability
+  namespace: monitoring
+  labels:
+    observability.addons.projectcapsule.dev/access: shared
+subjects:
+  - kind: Group
+    apiGroup: rbac.authorization.k8s.io
+    name: oidc:team-a-operators
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: team-a-observability

@@ -1,0 +1,79 @@
+# -- Install a standalone controller. The default installs support RBAC for a sidecar in an existing Grafana Pod.
+deployment:
+  enabled: false
+replicaCount: 1
+image:
+  registry: ghcr.io
+  repository: peak-scale/observability-tenancy/grafana-org-sync
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+serviceAccount:
+  create: true
+  # -- For sidecars, set this to the ServiceAccount used by the Grafana Pod and disable create when it already exists.
+  name: ""
+  annotations: {}
+rbac:
+  create: true
+grafana:
+  url: http://127.0.0.1:3000
+  allowInsecure: false
+  # -- Existing Secret containing credentials.json with Grafana server-admin username and password.
+  credentialsSecret: grafana-org-sync-credentials
+providerConfig:
+  # -- Secret is recommended because the authoritative provider body contains OAuth client secrets. ConfigMap is also supported.
+  kind: Secret
+  name: grafana-org-sync-provider
+  key: provider.yaml
+watch:
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  namespaceSelector: ""
+  namespace: ""
+  authorizationAPIGroup: observability.projectcapsule.dev
+  authorizationResource: organizations
+identity:
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"
+sync:
+  interval: 30s
+  organizationCacheTTL: 1m
+  maxCachedOrganizations: 10000
+  requestTimeout: 10s
+  # -- Reassert the full configuration, including secrets masked by Grafana GET responses.
+  providerRefreshInterval: 5m
+leaderElection:
+  enabled: true
+  # -- Use the same lease ID and namespace for all sidecars sharing one Grafana database/provider.
+  id: ""
+  namespace: ""
+monitoring:
+  enabled: true
+args:
+  extraArgs: []
+podAnnotations: {}
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+nodeSelector: {}
+tolerations: []
+affinity: {}
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

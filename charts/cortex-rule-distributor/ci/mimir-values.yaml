@@ -1,0 +1,5 @@
+ruler:
+  url: http://mimir-distributed-ruler.monitoring.svc:8080
+  apiPath: /prometheus/config/v1/rules
+watch:
+  standaloneOrgs: [infrastructure]

@@ -3,18 +3,22 @@
     "type": "object",
     "properties": {
         "affinity": {
+            "description": "Set affinity rules",
             "type": "object"
         },
         "args": {
             "type": "object",
             "properties": {
                 "extraArgs": {
+                    "description": "A list of extra arguments to add to the capsule-argo-addon",
                     "type": "array"
                 },
                 "logLevel": {
+                    "description": "Log Level",
                     "type": "integer"
                 },
                 "pprof": {
+                    "description": "Enable Profiling",
                     "type": "boolean"
                 }
             }
@@ -23,30 +27,39 @@
             "type": "object",
             "properties": {
                 "annotations": {
+                    "description": "Annotations to add to the hpa.",
                     "type": "object"
                 },
                 "behavior": {
+                    "description": "HPA [behavior](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)",
                     "type": "object"
                 },
                 "enabled": {
+                    "description": "Specifies whether an hpa should be created.",
                     "type": "boolean"
                 },
                 "labels": {
+                    "description": "Labels to add to the hpa.",
                     "type": "object"
                 },
                 "maxReplicas": {
+                    "description": "Set the maxReplicas for hpa.",
                     "type": "integer"
                 },
                 "metrics": {
+                    "description": "Custom [metrics-objects](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale-walkthrough/#autoscaling-on-multiple-metrics-and-custom-metrics) for capsule-proxy hpa",
                     "type": "array"
                 },
                 "minReplicas": {
+                    "description": "Set the minReplicas for hpa.",
                     "type": "integer"
                 },
                 "targetCPUUtilizationPercentage": {
+                    "description": "Set the targetCPUUtilizationPercentage for hpa.",
                     "type": "integer"
                 },
                 "targetMemoryUtilizationPercentage": {
+                    "description": "Set the targetMemoryUtilizationPercentage for hpa.",
                     "type": "integer"
                 }
             }
@@ -55,84 +68,132 @@
             "type": "object",
             "properties": {
                 "backend": {
+                    "description": "Configure the backend to redirect all the requests to",
                     "type": "object",
                     "properties": {
                         "auth": {
                             "type": "object",
                             "properties": {
                                 "password": {
+                                    "description": "Password",
                                     "type": "string"
                                 },
                                 "username": {
+                                    "description": "Username",
                                     "type": "string"
                                 }
                             }
                         },
                         "url": {
+                            "description": "Where to send the modified requests (Cortex)",
                             "type": "string"
                         }
                     }
                 },
                 "concurrency": {
+                    "description": "Maximum number of concurrent incoming HTTP connections",
                     "type": "integer"
                 },
                 "httpErrorCode": {
+                    "description": "HTTP error code to return when the request is rejected (backend unavailable, no tenant found, etc.). 429 indicates for most clients that the request was rejected and that it should be retried later.",
                     "type": "integer"
                 },
                 "ipv6": {
+                    "description": "Whether to enable querying for IPv6 records",
                     "type": "boolean"
                 },
                 "maxConnectionDuration": {
+                    "description": "Maximum duration to keep outgoing connections alive (to Cortex/Mimir) Useful for resetting L4 load-balancer state Use 0 to keep them indefinitely",
                     "type": "string"
                 },
                 "maxConnectionsPerHost": {
+                    "description": "Maximum concurrent outgoing tenant requests per proxy, shared across all incoming batches. Serialization and compression wait for capacity within the batch timeout.",
+                    "type": "integer"
+                },
+                "maxDecodedBodySize": {
+                    "description": "Maximum uncompressed input or serialized tenant protobuf size in bytes (32 MiB). Oversized inputs return HTTP 413.",
+                    "type": "integer"
+                },
+                "maxInFlightBytes": {
+                    "description": "Admission budget for the sum of compressed and decoded input bytes held by active batches (64 MiB). Exhaustion returns httpErrorCode. This excludes Go object overhead and outgoing buffers; size pod memory accordingly.",
                     "type": "integer"
                 },
                 "metadata": {
+                    "description": "Whether to forward metrics metadata from Prometheus to Cortex Since metadata requests have no timeseries in them - we cannot divide them into tenants So the metadata requests will be sent to the default tenant only, if one is not defined - they will be dropped",
                     "type": "boolean"
                 },
                 "selector": {
+                    "description": "Specify which tenants should be selected for this proxy. Tenants not matching the labels are not considered by the controller.",
                     "type": "object"
+                },
+                "serviceAccountAuth": {
+                    "type": "object",
+                    "properties": {
+                        "audience": {
+                            "description": "Required token audience. Clients must project or request tokens for this audience.",
+                            "type": "string"
+                        },
+                        "enabled": {
+                            "description": "Require a verified ServiceAccount in a selected namespace with matching account labels; scope writes to that namespace's org. False preserves existing trusted-collector behavior.",
+                            "type": "boolean"
+                        },
+                        "serviceAccountSelector": {
+                            "description": "Nonempty ServiceAccount label selector for opt-in writers. Namespace selection reuses config.selector.",
+                            "type": "string"
+                        }
+                    }
                 },
                 "tenant": {
                     "type": "object",
                     "properties": {
                         "acceptAll": {
+                            "description": "Enable if you want all metrics from Prometheus to be accepted with a 204 HTTP code regardless of the response from Cortex. This can lose metrics if Cortex is throwing rejections.",
                             "type": "boolean"
                         },
                         "default": {
+                            "description": "Which tenant ID to use if the label is missing in any of the timeseries If this is not set or empty then the write request with missing tenant label will be rejected with HTTP code 400",
                             "type": "string"
                         },
                         "header": {
+                            "description": "To which header to add the tenant ID",
                             "type": "string"
                         },
                         "labelRemove": {
+                            "description": "Whether to remove the tenant label from the request",
                             "type": "boolean"
                         },
                         "labels": {
+                            "description": "List of labels examined for tenant information. If set takes precedent over `label`",
                             "type": "array"
                         },
                         "prefix": {
+                            "description": "Optional hard-coded prefix with delimeter for all tenant values. Delimeters allowed for use: https://grafana.com/docs/mimir/latest/configure/about-tenant-ids/",
                             "type": "string"
                         },
                         "prefixPreferSource": {
+                            "description": "If true will use the tenant ID of the inbound request as the prefix of the new tenant id. Will be automatically suffixed with a `-` character. Example: Prometheus forwards metrics with `X-Scope-OrgID: Prom-A` set in the inbound request. This would result in the tenant prefix being set to `Prom-A-`.",
                             "type": "boolean"
                         },
                         "setHeader": {
+                            "description": "Whether to set the HTTP header (Header above) with the tenant ID. If false, no header will be set. Useful when you just want to aggregate the tenant as label to the data set.",
                             "type": "boolean"
                         },
                         "setNamespaceAsDefault": {
+                            "description": "When no tenant ID is defined via namespace annotations, use the namespace name as tenant ID.",
                             "type": "boolean"
                         },
                         "tenantLabel": {
+                            "description": "Set this value to add the evaluated tenant as label on the data set. If empty, no label is added",
                             "type": "string"
                         }
                     }
                 },
                 "timeout": {
+                    "description": "Timeout for processing and delivering an incoming batch, including waiting for backend capacity",
                     "type": "string"
                 },
                 "timeoutShutdown": {
+                    "description": "Timeout to wait on shutdown to allow load balancers detect that we're going away. During this period after the shutdown command the /alive endpoint will reply with HTTP 503. Set to 0s to disable.",
                     "type": "string"
                 }
             }
@@ -144,23 +205,29 @@
             "type": "object",
             "properties": {
                 "pullPolicy": {
+                    "description": "Set the image pull policy.",
                     "type": "string"
                 },
                 "registry": {
+                    "description": "Set the image registry",
                     "type": "string"
                 },
                 "repository": {
+                    "description": "Set the image repository",
                     "type": "string"
                 },
                 "tag": {
+                    "description": "Overrides the image tag whose default is the chart appVersion.",
                     "type": "string"
                 }
             }
         },
         "imagePullSecrets": {
+            "description": "Configuration for `imagePullSecrets` so that you can use a private images registry.",
             "type": "array"
         },
         "livenessProbe": {
+            "description": "Configure the liveness probe using Deployment probe spec",
             "type": "object",
             "properties": {
                 "httpGet": {
@@ -180,24 +247,30 @@
             "type": "object",
             "properties": {
                 "enabled": {
+                    "description": "Enable Monitoring of the Operator",
                     "type": "boolean"
                 },
                 "rules": {
                     "type": "object",
                     "properties": {
                         "annotations": {
+                            "description": "Assign additional Annotations",
                             "type": "object"
                         },
                         "enabled": {
+                            "description": "Enable deployment of PrometheusRules",
                             "type": "boolean"
                         },
                         "groups": {
+                            "description": "Prometheus Groups for the rule",
                             "type": "array"
                         },
                         "labels": {
+                            "description": "Assign additional labels",
                             "type": "object"
                         },
                         "namespace": {
+                            "description": "Install the rules into a different Namespace, as the monitoring stack one (default: the release one)",
                             "type": "string"
                         }
                     }
@@ -206,38 +279,48 @@
                     "type": "object",
                     "properties": {
                         "annotations": {
+                            "description": "Assign additional Annotations",
                             "type": "object"
                         },
                         "enabled": {
+                            "description": "Enable ServiceMonitor",
                             "type": "boolean"
                         },
                         "endpoint": {
                             "type": "object",
                             "properties": {
                                 "interval": {
+                                    "description": "Set the scrape interval for the endpoint of the serviceMonitor",
                                     "type": "string"
                                 },
                                 "metricRelabelings": {
+                                    "description": "Set metricRelabelings for the endpoint of the serviceMonitor",
                                     "type": "array"
                                 },
                                 "relabelings": {
+                                    "description": "Set relabelings for the endpoint of the serviceMonitor",
                                     "type": "array"
                                 },
                                 "scrapeTimeout": {
+                                    "description": "Set the scrape timeout for the endpoint of the serviceMonitor",
                                     "type": "string"
                                 }
                             }
                         },
                         "jobLabel": {
+                            "description": "Prometheus Joblabel",
                             "type": "string"
                         },
                         "labels": {
+                            "description": "Assign additional labels according to Prometheus' serviceMonitorSelector matching labels",
                             "type": "object"
                         },
                         "matchLabels": {
+                            "description": "Change matching labels",
                             "type": "object"
                         },
                         "namespace": {
+                            "description": "Install the ServiceMonitor into a different Namespace, as the monitoring stack one (default: the release one)",
                             "type": "string"
                         },
                         "serviceAccount": {
@@ -252,6 +335,7 @@
                             }
                         },
                         "targetLabels": {
+                            "description": "Set targetLabels for the serviceMonitor",
                             "type": "array"
                         }
                     }
@@ -262,23 +346,28 @@
             "type": "string"
         },
         "nodeSelector": {
+            "description": "Set the node selector",
             "type": "object"
         },
         "pdb": {
             "type": "object",
             "properties": {
                 "enabled": {
+                    "description": "Specifies whether an hpa should be created.",
                     "type": "boolean"
                 },
                 "minAvailable": {
+                    "description": "The number of pods from that set that must still be available after the eviction",
                     "type": "integer"
                 }
             }
         },
         "podAnnotations": {
+            "description": "Annotations to add",
             "type": "object"
         },
         "podSecurityContext": {
+            "description": "Set the securityContext",
             "type": "object",
             "properties": {
                 "seccompProfile": {
@@ -292,17 +381,20 @@
             }
         },
         "priorityClassName": {
+            "description": "Set the priority class name of the Capsule pod",
             "type": "string"
         },
         "rbac": {
             "type": "object",
             "properties": {
                 "enabled": {
+                    "description": "Enable bootstraping of RBAC resources",
                     "type": "boolean"
                 }
             }
         },
         "readinessProbe": {
+            "description": "Configure the readiness probe using Deployment probe spec",
             "type": "object",
             "properties": {
                 "httpGet": {
@@ -319,9 +411,11 @@
             }
         },
         "replicaCount": {
+            "description": "Amount of replicas",
             "type": "integer"
         },
         "resources": {
+            "description": "Set the resource requests/limits",
             "type": "object",
             "properties": {
                 "limits": {
@@ -349,6 +443,7 @@
             }
         },
         "securityContext": {
+            "description": "Set the securityContext for the container",
             "type": "object",
             "properties": {
                 "allowPrivilegeEscalation": {
@@ -380,20 +475,25 @@
             "type": "object",
             "properties": {
                 "annotations": {
+                    "description": "Annotations to add to the service account.",
                     "type": "object"
                 },
                 "create": {
+                    "description": "Specifies whether a service account should be created.",
                     "type": "boolean"
                 },
                 "name": {
+                    "description": "The name of the service account to use.",
                     "type": "string"
                 }
             }
         },
         "tolerations": {
+            "description": "Set list of tolerations",
             "type": "array"
         },
         "topologySpreadConstraints": {
+            "description": "Set topology spread constraints",
             "type": "array"
         }
     }

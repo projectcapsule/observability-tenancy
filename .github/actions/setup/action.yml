@@ -1,0 +1,25 @@
+name: Set up project tooling
+description: Install the declared Go toolchain, pinned Task and optional prek.
+inputs:
+  prek:
+    description: Install prek for repository checks.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+      with:
+        go-version-file: go.mod
+    - name: Install Task
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/observability-tools"
+        GOBIN="$RUNNER_TEMP/observability-tools" go install github.com/go-task/task/v3/cmd/task@v3.45.5
+        echo "$RUNNER_TEMP/observability-tools" >> "$GITHUB_PATH"
+    - name: Install prek
+      if: inputs.prek == 'true'
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/observability-prek"
+        "$RUNNER_TEMP/observability-prek/bin/pip" install prek==0.5.5
+        echo "$RUNNER_TEMP/observability-prek/bin" >> "$GITHUB_PATH"

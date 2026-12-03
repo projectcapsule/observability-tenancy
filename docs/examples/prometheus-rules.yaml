@@ -1,0 +1,56 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/rules: enabled
+  annotations:
+    observe.addons.projectcapsule.dev/org: team-a
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: workload-health
+  namespace: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/rule-scope: workload
+spec:
+  groups:
+    - name: workload-health
+      rules:
+        - alert: ExampleWorkloadDown
+          expr: up{job="example-application"} == 0
+          for: 5m
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: shared-health
+  namespace: monitoring
+  labels:
+    observability.addons.projectcapsule.dev/rule-scope: shared
+    # Deliberately no explicit org annotation: broadcast to every registered org.
+spec:
+  groups:
+    - name: shared-health
+      rules:
+        - alert: ExampleSharedTargetDown
+          expr: up == 0
+          for: 5m
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: selected-health
+  namespace: monitoring
+  labels:
+    observability.addons.projectcapsule.dev/rule-scope: targeted
+  annotations:
+    observe.addons.projectcapsule.dev/org: team-a,platform
+spec:
+  groups:
+    - name: selected-health
+      rules:
+        - alert: ExampleSelectedTargetDown
+          expr: up{job="example-application"} == 0
+          for: 5m

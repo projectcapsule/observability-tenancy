@@ -1,0 +1,9 @@
+apiVersion: v2
+name: cortex-rule-distributor
+description: Distribute Kubernetes PrometheusRules to Cortex or Mimir tenants.
+type: application
+version: 0.1.0
+appVersion: "0.4.2"
+home: https://github.com/peak-scale/observability-tenancy
+sources:
+  - https://github.com/peak-scale/observability-tenancy

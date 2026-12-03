@@ -1,0 +1,19 @@
+# Set image.tag (and registry/repository/pullPolicy for local images) at install.
+replicaCount: 2
+proxy:
+  upstreamURL: http://loki-gateway.monitoring.svc
+  watchNamespace: monitoring
+  namespaceSelector: observability.addons.projectcapsule.dev/authorization=true
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  allowedPaths:
+    - /loki/api/v1/(query|query_range|labels|series|patterns|detected_fields|detected_labels|tail)
+    - /loki/api/v1/label/[^/]+/values
+    - /loki/api/v1/detected_field/[^/]+/values
+    - /loki/api/v1/index/(stats|volume|volume_range)
+oidc:
+  issuerURL: https://idp.example/realms/example
+  audience: grafana
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"

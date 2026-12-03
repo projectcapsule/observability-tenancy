@@ -1,0 +1,56 @@
+// Platform-owned, one-org pprof scrape pipeline. Repeat per explicit org.
+discovery.kubernetes "profiles" {
+  role = "pod"
+  namespaces {
+    names = ["team-a-apps"]
+  }
+}
+
+discovery.relabel "profiles" {
+  targets = discovery.kubernetes.profiles.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_pyroscope_io_scrape"]
+    regex         = "true"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_port_name"]
+    regex         = "profiles"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "service_name"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+    regex         = "(.+)"
+    target_label  = "service_name"
+  }
+}
+
+pyroscope.scrape "team_a" {
+  targets    = discovery.relabel.profiles.output
+  forward_to = [pyroscope.write.team_a.receiver]
+}
+
+pyroscope.write "team_a" {
+  endpoint {
+    url = "http://pyroscope-distributor.monitoring.svc:4040"
+    headers = {
+      "X-Scope-OrgID" = "team-a",
+    }
+  }
+}

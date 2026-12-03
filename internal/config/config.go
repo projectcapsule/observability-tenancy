@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -11,21 +12,30 @@ import (
 	"go.yaml.in/yaml/v2"
 )
 
+const (
+	DefaultMaxDecodedBodySize = 32 * 1024 * 1024
+	DefaultMaxInFlightBytes   = 64 * 1024 * 1024
+)
+
 type Config struct {
-	Bind            string        `default:"0.0.0.0:8080"       env:"BIND"      yaml:"bind"`
-	Backend         *Backend      `yaml:"backend"`
-	EnableIPv6      bool          `default:"false"              yaml:"ipv6"`
-	HTTPErrorCode   int           `yaml:"httpErrorCode"`
-	Selector        LabelSelector `yaml:"selector,omitempty"`
-	Timeout         time.Duration `yaml:"timeout"`
-	TimeoutShutdown time.Duration `yaml:"timeoutShutdown"`
-	Concurrency     int           `yaml:"concurrency"`
-	Metadata        bool          `default:"true"               yaml:"metadata"`
-	MaxConnDuration time.Duration `yaml:"maxConnectionDuration"`
-	MaxConnsPerHost int           `yaml:"maxConnectionsPerHost"`
-	Tenant          *TenantConfig `yaml:"tenant"`
-	PipeIn          *fhu.InmemoryListener
-	PipeOut         *fhu.InmemoryListener
+	Bind               string        `default:"0.0.0.0:8080"       env:"BIND"      yaml:"bind"`
+	Backend            *Backend      `yaml:"backend"`
+	EnableIPv6         bool          `default:"false"              yaml:"ipv6"`
+	HTTPErrorCode      int           `yaml:"httpErrorCode"`
+	Selector           LabelSelector `yaml:"selector,omitempty"`
+	Timeout            time.Duration `yaml:"timeout"`
+	TimeoutShutdown    time.Duration `yaml:"timeoutShutdown"`
+	Concurrency        int           `yaml:"concurrency"`
+	Metadata           bool          `default:"true"               yaml:"metadata"`
+	MaxConnDuration    time.Duration `yaml:"maxConnectionDuration"`
+	MaxConnsPerHost    int           `yaml:"maxConnectionsPerHost"`
+	MaxDecodedBodySize int           `yaml:"maxDecodedBodySize"`
+	MaxInFlightBytes   int64         `yaml:"maxInFlightBytes"`
+	Tenant             *TenantConfig `yaml:"tenant"`
+	PipeIn             *fhu.InmemoryListener
+	PipeOut            *fhu.InmemoryListener
+
+	ServiceAccountAuth ServiceAccountAuthConfig `yaml:"serviceAccountAuth"`
 }
 
 type Backend struct {
@@ -68,6 +78,10 @@ func Load(file string) (*Config, error) {
 		return nil, errors.Wrap(err, "Unable to parse env vars")
 	}
 
+	if cfg.Tenant == nil {
+		cfg.Tenant = &TenantConfig{}
+	}
+
 	if err := defaults.Set(cfg); err != nil {
 		return nil, errors.Wrap(err, "Unable to apply defaults")
 	}
@@ -98,5 +112,34 @@ func Load(file string) (*Config, error) {
 		cfg.HTTPErrorCode = 429
 	}
 
+	cfg.SetResourceDefaults()
+
+	if cfg.MaxDecodedBodySize < 0 || cfg.MaxInFlightBytes < 0 || cfg.MaxConnsPerHost < 0 || cfg.Concurrency < 0 {
+		return nil, fmt.Errorf("body size, in-flight byte, connection and concurrency limits must be positive")
+	}
+
+	if cfg.Timeout < 0 {
+		return nil, fmt.Errorf("timeout must be positive")
+	}
+
 	return cfg, nil
+}
+
+// SetResourceDefaults also applies to handlers constructed without loading YAML.
+func (c *Config) SetResourceDefaults() {
+	if c.MaxConnsPerHost == 0 {
+		c.MaxConnsPerHost = 64
+	}
+
+	if c.MaxDecodedBodySize == 0 {
+		c.MaxDecodedBodySize = DefaultMaxDecodedBodySize
+	}
+
+	if c.MaxInFlightBytes == 0 {
+		c.MaxInFlightBytes = DefaultMaxInFlightBytes
+	}
+
+	if c.Timeout == 0 {
+		c.Timeout = 10 * time.Second
+	}
 }

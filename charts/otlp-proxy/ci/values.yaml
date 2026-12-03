@@ -1,0 +1,4 @@
+upstreams:
+  traces:
+    httpURL: http://tempo-distributor.monitoring.svc:4318
+    grpcURL: http://tempo-distributor.monitoring.svc:4317

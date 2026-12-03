@@ -1,0 +1,26 @@
+name: Documentation
+permissions:
+  contents: read
+on:
+  pull_request:
+    paths: ['docs/**', 'charts/**', 'Taskfile.yml', 'taskfiles/**', 'devbox.*', 'scripts/check-*', '.github/actions/setup/**', '.github/workflows/docs.yml']
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: task docs:check
+      - run: task docs:examples
+      - run: task docs:build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: documentation
+          path: dist/docs

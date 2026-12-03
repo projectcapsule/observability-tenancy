@@ -1,0 +1,82 @@
+# -- Stateless gateway replicas; every replica authenticates requests independently.
+replicaCount: 2 # @schema minimum:1
+image:
+  registry: ghcr.io
+  repository: peak-scale/observability-tenancy/otlp-proxy
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+rbac:
+  create: true
+proxy:
+  # -- Kubernetes label selector for eligible sender namespaces. Empty selects all mapped namespaces.
+  namespaceSelector: observability.addons.projectcapsule.dev/enabled=true
+  # -- Required audience of tenant ServiceAccount tokens; authentication cannot be disabled.
+  audience: observability-write # @schema minLength:1
+  # -- Required nonempty opt-in ServiceAccount label selector.
+  serviceAccountSelector: observability.addons.projectcapsule.dev/write=true # @schema minLength:1
+  # -- Maximum wire body bytes, including compressed bodies and gRPC framing.
+  maxBodyBytes: 8388608 # @schema minimum:1;maximum:1073741824
+  # -- Bounds active authentication, buffered requests and upstream requests per replica.
+  maxConcurrentRequests: 8 # @schema minimum:1;maximum:1024
+  requestTimeout: 30s
+  shutdownTimeout: 30s
+upstreams:
+  traces:
+    # -- OTLP/HTTP root. Empty disables /v1/traces; path prefixes are preserved.
+    httpURL: "" # @schema pattern:^$|^https?://
+    # -- Native OTLP/gRPC URL. Use http for h2c or https for verified TLS; no path prefix.
+    grpcURL: "" # @schema pattern:^$|^https?://
+  metrics:
+    httpURL: "" # @schema pattern:^$|^https?://
+    grpcURL: "" # @schema pattern:^$|^https?://
+  logs:
+    httpURL: "" # @schema pattern:^$|^https?://
+    grpcURL: "" # @schema pattern:^$|^https?://
+  # -- Optional Secret in the release namespace, with ca.crt for additional backend TLS trust.
+  caSecretName: ""
+tls:
+  # -- Optional inbound TLS Secret with tls.crt and tls.key. Mounts are read-only without subPath.
+  secretName: ""
+service:
+  type: ClusterIP
+  httpPort: 4318 # @schema minimum:1;maximum:65535
+  grpcPort: 4317 # @schema minimum:1;maximum:65535
+monitoring:
+  enabled: true
+  serviceMonitor:
+    enabled: false
+    additionalLabels: {}
+    interval: 30s
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

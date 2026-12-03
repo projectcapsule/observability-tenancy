@@ -1,0 +1,15 @@
+{{ define "main" }}
+<section class="section container py-5">
+  <h1>{{ .Title }}</h1>
+  <p class="lead">{{ .Description }}</p>
+  <p>Independently deployable controllers and proxies for Cortex, Mimir, Loki, Tempo, Pyroscope and Grafana.</p>
+  <a class="btn btn-primary" href="{{ ref . "/docs/getting-started/overview" }}">Get started</a>
+  <div class="row mt-5">
+    {{ range slice "metrics" "logging" "tracing" "profiling" "alerting" "grafana" }}
+    {{ with $.Site.GetPage (printf "/docs/%s" .) }}
+    <div class="col-md-6 mb-4"><h2 class="h4"><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2><p>{{ .Description }}</p></div>
+    {{ end }}
+    {{ end }}
+  </div>
+</section>
+{{ end }}

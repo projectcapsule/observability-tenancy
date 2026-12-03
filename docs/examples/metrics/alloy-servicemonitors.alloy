@@ -1,0 +1,16 @@
+prometheus.operator.servicemonitors "workloads" {
+  namespaces      = ["team-a-apps"]
+  kubernetes_role = "endpointslice"
+  selector {
+    match_labels = {
+      "observability.addons.projectcapsule.dev/scrape-scope" = "workload",
+    }
+  }
+  forward_to = [prometheus.remote_write.tenant.receiver]
+}
+
+prometheus.remote_write "tenant" {
+  endpoint {
+    url = "http://cortex-proxy.monitoring.svc:8080/push"
+  }
+}

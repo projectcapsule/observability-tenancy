@@ -1,0 +1,83 @@
+# -- Number of independently authorizing proxy replicas.
+replicaCount: 1
+image:
+  registry: ghcr.io
+  repository: peak-scale/observability-tenancy/read-proxy
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+rbac:
+  create: true
+proxy:
+  # -- Required fixed upstream URL. The proxy appends the incoming path to any prefix.
+  upstreamURL: ""
+  tenantHeader: X-Scope-OrgID
+  tenantSeparator: "|"
+  # -- Only RoleBindings matching this nonempty Kubernetes label selector grant access.
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  # -- Only bindings in namespaces matching this selector grant access. Empty selects all namespaces.
+  namespaceSelector: ""
+  # -- Optional fixed namespace restriction in addition to namespaceSelector.
+  watchNamespace: ""
+  authorizationAPIGroup: observability.projectcapsule.dev
+  authorizationResource: organizations
+  authorizationVerb: query
+  # -- Full-path regex allowlist. Empty denies all paths. Configure only the intended upstream read APIs.
+  allowedPaths: []
+  # -- Full-path regex endpoints forwarded without authentication or a tenant header. Empty disables public endpoints. Method, size, and timeout limits still apply.
+  publicPaths: []
+  allowedMethods: [GET, POST]
+  maxTenants: 32
+  maxHeaderBytes: 16384
+  maxBodyBytes: 33554432
+  requestTimeout: 5m
+  # -- Forward the verified user bearer token to the fixed upstream. Otherwise remove it.
+  forwardAuthorization: false
+oidc:
+  issuerURL: ""
+  audience: ""
+  # -- Optional explicit JWKS URL. Otherwise discover the provider using issuerURL.
+  jwksURL: ""
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"
+  # -- Allow HTTP issuer/JWKS endpoints only in isolated test environments.
+  allowInsecureIssuer: false
+args:
+  extraArgs: []
+service:
+  type: ClusterIP
+  port: 8080
+monitoring:
+  enabled: true
+podAnnotations: {}
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+nodeSelector: {}
+tolerations: []
+affinity: {}
+# -- Additional volumes and mounts, for example a custom CA trust bundle.
+extraVolumes: []
+extraVolumeMounts: []
+extraEnv: []

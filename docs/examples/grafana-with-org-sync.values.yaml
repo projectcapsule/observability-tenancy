@@ -1,0 +1,75 @@
+# Overlay for the upstream Grafana Helm chart, not the grafana-org-sync chart.
+# Merge with your existing Grafana values and preserve any other sidecars/volumes.
+serviceAccount:
+  create: true
+  name: grafana
+automountServiceAccountToken: true
+grafana.ini:
+  auth.basic:
+    enabled: true
+extraContainerVolumes:
+  - name: grafana-org-sync-provider
+    secret:
+      secretName: grafana-org-sync-provider
+      items:
+        - key: provider.yaml
+          path: provider.yaml
+  - name: grafana-org-sync-credentials
+    secret:
+      secretName: grafana-org-sync-credentials
+      items:
+        - key: credentials.json
+          path: credentials.json
+# Local helper consumed by the templated extraContainers string below.
+orgSyncImage: ghcr.io/peak-scale/observability-tenancy/grafana-org-sync:REPLACE_WITH_BUILT_TAG
+extraContainers: |
+  - name: grafana-org-sync
+    image: {{ .Values.orgSyncImage | quote }}
+    imagePullPolicy: IfNotPresent
+    args:
+      - --grafana-url=http://127.0.0.1:3000
+      - --grafana-credentials-file=/etc/grafana-org-sync/credentials/credentials.json
+      - --provider-config-file=/etc/grafana-org-sync/provider/provider.yaml
+      - --watch-namespace=monitoring
+      - --namespace-selector=observability.addons.projectcapsule.dev/authorization=true
+      - --rolebinding-selector=observability.addons.projectcapsule.dev/access=shared
+      - --oidc-username-claim=sub
+      - --oidc-groups-claim=groups
+      - "--oidc-username-prefix=oidc:"
+      - "--oidc-groups-prefix=oidc:"
+      - --leader-elect=true
+      - --leader-election-namespace=monitoring
+      - --leader-election-id=grafana-org-sync
+    ports:
+      - name: org-sync-health
+        containerPort: 10081
+      - name: org-sync-metric
+        containerPort: 8082
+    readinessProbe:
+      httpGet:
+        path: /readyz
+        port: org-sync-health
+    livenessProbe:
+      httpGet:
+        path: /healthz
+        port: org-sync-health
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 256Mi
+    volumeMounts:
+      - name: grafana-org-sync-provider
+        mountPath: /etc/grafana-org-sync/provider
+        readOnly: true
+      - name: grafana-org-sync-credentials
+        mountPath: /etc/grafana-org-sync/credentials
+        readOnly: true

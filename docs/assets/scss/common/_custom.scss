@@ -1,0 +1,6 @@
+// Keep generated API tables and long fields usable on small screens.
+.content code { overflow-wrap: anywhere; }
+.content :is(h1, h2, h3) { overflow-wrap: anywhere; }
+.content table { display: block; max-width: 100%; overflow-x: auto; }
+.mermaid { overflow-x: auto; margin: 2rem 0; }
+.mermaid svg { max-width: 100%; height: auto; }

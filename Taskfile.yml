@@ -1,0 +1,114 @@
+version: '3'
+silent: true
+set: [errexit, nounset, pipefail]
+vars:
+  GIT_VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  VERSION: '{{.VERSION | default .GIT_VERSION}}'
+  REGISTRY: '{{.REGISTRY | default "ghcr.io"}}'
+  REPOSITORY: '{{.REPOSITORY | default "peak-scale/observability-tenancy"}}'
+  GIT_COMMIT:
+    sh: git rev-parse --short HEAD 2>/dev/null || echo unknown
+  GIT_TREE_STATE:
+    sh: git diff --quiet 2>/dev/null && echo clean || echo dirty
+  GIT_REPO:
+    sh: git config --get remote.origin.url 2>/dev/null || echo https://github.com/peak-scale/observability-tenancy
+  BUILD_DATE:
+    sh: git log -1 --format=%cI 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ
+  LOCALBIN: '{{.LOCALBIN | default (printf "%s/bin" .ROOT_DIR)}}'
+  GO_TEST_FLAGS: '{{.GO_TEST_FLAGS | default "-race"}}'
+  COMPONENTS: [cortex-proxy, loki-proxy, read-proxy, grafana-org-sync, cortex-rule-distributor, otlp-proxy]
+env:
+  VERSION: '{{.VERSION}}'
+  REGISTRY: '{{.REGISTRY}}'
+  REPOSITORY: '{{.REPOSITORY}}'
+  LOCALBIN: '{{.LOCALBIN}}'
+includes:
+  tools: {taskfile: ./taskfiles/tools.yml}
+  image: {taskfile: ./taskfiles/images.yml}
+  helm: {taskfile: ./taskfiles/helm.yml}
+  e2e: {taskfile: ./taskfiles/e2e.yml}
+  docs: {taskfile: ./taskfiles/docs.yml}
+tasks:
+  default:
+    desc: List available tasks.
+    aliases: [help]
+    cmds: [task --list]
+  build:
+    desc: Build all six binaries into bin/.
+    aliases: [all, manager]
+    cmds:
+      - mkdir -p "{{.LOCALBIN}}"
+      - go build -trimpath -o "{{.LOCALBIN}}/" ./cmd/...
+  run:
+    desc: Run a component; select COMPONENT and pass arguments after --.
+    vars: {COMPONENT: '{{.COMPONENT | default "cortex-proxy"}}'}
+    requires:
+      vars:
+        - {name: COMPONENT, enum: [cortex-proxy, loki-proxy, read-proxy, grafana-org-sync, cortex-rule-distributor, otlp-proxy]}
+    cmds: ['go run ./cmd/{{.COMPONENT}} {{.CLI_ARGS}}']
+  test:
+    desc: Run unit tests with coverage and the race detector.
+    aliases: [test:unit]
+    env: {GO_TEST_FLAGS: '{{.GO_TEST_FLAGS}}'}
+    cmds: [bash scripts/unit-tests.sh]
+  test:clean:
+    desc: Clear the Go test cache.
+    aliases: [test-clean]
+    cmds: [go clean -testcache]
+  fmt:
+    desc: Format Go sources.
+    deps: [tools:golangci-lint]
+    cmds:
+      - '"{{.LOCALBIN}}/golangci-lint" fmt -c .golangci.yaml'
+  vet:
+    desc: Run go vet.
+    cmds: [go vet ./...]
+  lint:
+    desc: Lint Go sources.
+    aliases: [golint]
+    deps: [tools:golangci-lint]
+    cmds:
+      - '"{{.LOCALBIN}}/golangci-lint" run -c .golangci.yaml --timeout=5m'
+  lint:fix:
+    desc: Apply formatter and linter fixes.
+    aliases: [golint-fix]
+    cmds:
+      - task: fmt
+      - '"{{.LOCALBIN}}/golangci-lint" run -c .golangci.yaml --fix --timeout=5m'
+  lint:config:
+    desc: Validate the Go linter configuration.
+    deps: [tools:golangci-lint]
+    cmds:
+      - '"{{.LOCALBIN}}/golangci-lint" config verify -c .golangci.yaml'
+  lint:files:
+    desc: Run non-mutating prek file checks.
+    cmds: ['prek run --stage manual --group files {{if .CLI_ARGS}}--files {{.CLI_ARGS}}{{else}}--all-files{{end}}']
+  lint:actions:
+    desc: Check GitHub Actions and inline shell.
+    deps: [tools:actionlint]
+    cmds:
+      - '"{{.LOCALBIN}}/actionlint" -pyflakes='''''
+  lint:commit-message:
+    desc: Check a commit message with the existing commitlint configuration.
+    cmds: ['prek run commitlint --stage commit-msg --commit-msg-filename {{.CLI_ARGS}}']
+  hooks:install:
+    desc: Install prek pre-commit and commit-msg hooks.
+    cmds: [prek install --hook-type pre-commit --hook-type commit-msg]
+  hooks:check:
+    desc: Run all configured prek hooks.
+    cmds: [prek run --all-files]
+  license-headers:
+    desc: Update license headers using the existing NWA configuration.
+    deps: [tools:nwa]
+    cmds: ['"{{.LOCALBIN}}/nwa" config']
+  check:
+    desc: Run CI checks; disposable-cluster e2e tests are separate.
+    cmds:
+      - task: lint:config
+      - task: lint:files
+      - task: lint:actions
+      - task: test
+      - task: lint
+      - task: helm:lint
+      - task: docs:check

@@ -1,0 +1,95 @@
+data_dir: /var/lib/vector
+sources:
+  kubernetes:
+    type: kubernetes_logs
+    self_node_name: ${VECTOR_SELF_NODE_NAME}
+    extra_namespace_label_selector: observability.addons.projectcapsule.dev/enabled=true
+transforms:
+  route_tenant:
+    type: remap
+    inputs: [kubernetes]
+    drop_on_error: true
+    drop_on_abort: true
+    source: |
+      .tenant_id = string!(.kubernetes.namespace_labels."observe.addons.projectcapsule.dev/org")
+      if !match(.tenant_id, r'^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$') {
+        abort
+      }
+      .namespace = string!(.kubernetes.pod_namespace)
+      .pod = string!(.kubernetes.pod_name)
+      .container = string!(.kubernetes.container_name)
+sinks:
+  loki:
+    type: loki
+    inputs: [route_tenant]
+    endpoint: http://loki-gateway.monitoring.svc
+    path: /loki/api/v1/push
+    tenant_id: "{{ tenant_id }}"
+    # Dynamic org/label templates use Kubernetes metadata validated above.
+    dangerously_allow_unconfined_template_resolution: true
+    compression: snappy
+    encoding:
+      codec: json
+    labels:
+      namespace: "{{ namespace }}"
+      pod: "{{ pod }}"
+      container: "{{ container }}"
+    batch:
+      max_bytes: 1048576
+    buffer:
+      type: disk
+      max_size: 536870912
+      when_full: block
+tests:
+  - name: namespace-metadata-wins-over-message-and-existing-route
+    inputs:
+      - insert_at: route_tenant
+        type: log
+        log_fields:
+          message: '{"tenant_id":"other-org"}'
+          tenant_id: other-org
+          kubernetes:
+            pod_namespace: team-a-apps
+            pod_name: app-a
+            container_name: app
+            namespace_labels:
+              observe.addons.projectcapsule.dev/org: team-a
+    outputs:
+      - extract_from: route_tenant
+        conditions:
+          - type: vrl
+            source: .tenant_id == "team-a" && .namespace == "team-a-apps"
+  - name: another-namespace-resolves-another-org
+    inputs:
+      - insert_at: route_tenant
+        type: log
+        log_fields:
+          kubernetes:
+            pod_namespace: team-b-apps
+            pod_name: app-b
+            container_name: app
+            namespace_labels:
+              observe.addons.projectcapsule.dev/org: team-b
+    outputs:
+      - extract_from: route_tenant
+        conditions:
+          - type: vrl
+            source: .tenant_id == "team-b"
+  - name: missing-namespace-org-is-dropped
+    inputs:
+      - insert_at: route_tenant
+        type: log
+        log_fields:
+          tenant_id: injected-org
+          kubernetes:
+            pod_namespace: unmapped
+    no_outputs_from: [route_tenant]
+  - name: federation-separator-is-not-an-org-label
+    inputs:
+      - insert_at: route_tenant
+        type: log
+        log_fields:
+          kubernetes:
+            namespace_labels:
+              observe.addons.projectcapsule.dev/org: team-a|team-b
+    no_outputs_from: [route_tenant]

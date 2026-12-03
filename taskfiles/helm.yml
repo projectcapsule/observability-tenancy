@@ -1,0 +1,54 @@
+version: '3'
+tasks:
+  docs:
+    desc: Generate documentation for every chart.
+    deps: [':tools:helm-docs']
+    cmds:
+      - |
+        output=$("{{.LOCALBIN}}/helm-docs" --chart-search-root charts 2>&1)
+        printf '%s\n' "$output"
+        if grep -q 'Error generating documentation' <<< "$output"; then exit 1; else :; fi
+  schema:
+    desc: Generate every chart values schema with the pinned plugin.
+    deps: [':tools:helm-schema']
+    cmds:
+      - for: {var: COMPONENTS}
+        cmd: cd charts/{{.ITEM}} && helm schema --use-helm-docs
+  lint:
+    desc: Strictly lint every chart and each of its CI configurations.
+    cmds:
+      - |
+        for chart in charts/*; do
+          [[ -f "$chart/Chart.yaml" ]] || continue
+          # Required upstream/identity settings are supplied by each chart's CI values.
+          values=$(find "$chart/ci" -name '*.yaml' -type f | sort)
+          if [[ -z "$values" ]]; then helm lint "$chart" --strict; fi
+          while IFS= read -r value; do
+            [[ -n "$value" ]] || continue
+            helm lint "$chart" --strict --values "$value"
+          done <<< "$values"
+        done
+      - task: test:templates
+  lint:ct:
+    desc: Run chart-testing metadata checks.
+    deps: [':tools:ct']
+    cmds:
+      - '"{{.LOCALBIN}}/ct" lint --config .github/configs/ct.yaml --validate-yaml=false --all'
+  test:templates:
+    desc: Verify distributor rendering, lease RBAC, selectors and schema constraints.
+    cmds: [go test -mod=readonly -tags=helm ./tests/helm]
+  verify:
+    desc: Check generated chart docs and schemas for drift.
+    cmds:
+      - task: docs
+      - task: schema
+      - task: lint
+      - git diff --exit-code -- 'charts/*/README.md' 'charts/*/values.schema.json'
+  test:
+    desc: Install charts in an owned disposable Kind cluster.
+    deps: [':tools:kind', ':tools:ct']
+    cmds: [bash scripts/e2e.sh helm-test]
+  test:exec:
+    desc: Run chart-testing install against the named existing Kind cluster.
+    deps: [':tools:kind', ':tools:ct']
+    cmds: [bash scripts/e2e.sh helm-test-exec]

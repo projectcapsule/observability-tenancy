@@ -1,0 +1,269 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "affinity": {
+            "type": "object"
+        },
+        "args": {
+            "type": "object",
+            "properties": {
+                "extraArgs": {
+                    "type": "array"
+                }
+            }
+        },
+        "extraEnv": {
+            "type": "array"
+        },
+        "extraVolumeMounts": {
+            "type": "array"
+        },
+        "extraVolumes": {
+            "description": "Additional volumes and mounts, for example a custom CA trust bundle.",
+            "type": "array"
+        },
+        "fullnameOverride": {
+            "type": "string"
+        },
+        "image": {
+            "type": "object",
+            "properties": {
+                "pullPolicy": {
+                    "type": "string"
+                },
+                "registry": {
+                    "type": "string"
+                },
+                "repository": {
+                    "type": "string"
+                },
+                "tag": {
+                    "type": "string"
+                }
+            }
+        },
+        "imagePullSecrets": {
+            "type": "array"
+        },
+        "monitoring": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "nameOverride": {
+            "type": "string"
+        },
+        "nodeSelector": {
+            "type": "object"
+        },
+        "oidc": {
+            "type": "object",
+            "properties": {
+                "allowInsecureIssuer": {
+                    "description": "Allow HTTP issuer/JWKS endpoints only in isolated test environments.",
+                    "type": "boolean"
+                },
+                "audience": {
+                    "type": "string"
+                },
+                "groupsClaim": {
+                    "type": "string"
+                },
+                "groupsPrefix": {
+                    "type": "string"
+                },
+                "issuerURL": {
+                    "type": "string"
+                },
+                "jwksURL": {
+                    "description": "Optional explicit JWKS URL. Otherwise discover the provider using issuerURL.",
+                    "type": "string"
+                },
+                "usernameClaim": {
+                    "type": "string"
+                },
+                "usernamePrefix": {
+                    "type": "string"
+                }
+            }
+        },
+        "podAnnotations": {
+            "type": "object"
+        },
+        "podSecurityContext": {
+            "type": "object",
+            "properties": {
+                "seccompProfile": {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "proxy": {
+            "type": "object",
+            "properties": {
+                "allowedMethods": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "allowedPaths": {
+                    "description": "Full-path regex allowlist. Empty denies all paths. Configure only the intended upstream read APIs.",
+                    "type": "array"
+                },
+                "authorizationAPIGroup": {
+                    "type": "string"
+                },
+                "authorizationResource": {
+                    "type": "string"
+                },
+                "authorizationVerb": {
+                    "type": "string"
+                },
+                "forwardAuthorization": {
+                    "description": "Forward the verified user bearer token to the fixed upstream. Otherwise remove it.",
+                    "type": "boolean"
+                },
+                "maxBodyBytes": {
+                    "type": "integer"
+                },
+                "maxHeaderBytes": {
+                    "type": "integer"
+                },
+                "maxTenants": {
+                    "type": "integer"
+                },
+                "namespaceSelector": {
+                    "description": "Only bindings in namespaces matching this selector grant access. Empty selects all namespaces.",
+                    "type": "string"
+                },
+                "publicPaths": {
+                    "description": "Full-path regex endpoints forwarded without authentication or a tenant header. Empty disables public endpoints. Method, size, and timeout limits still apply.",
+                    "type": "array"
+                },
+                "requestTimeout": {
+                    "type": "string"
+                },
+                "roleBindingSelector": {
+                    "description": "Only RoleBindings matching this nonempty Kubernetes label selector grant access.",
+                    "type": "string"
+                },
+                "tenantHeader": {
+                    "type": "string"
+                },
+                "tenantSeparator": {
+                    "type": "string"
+                },
+                "upstreamURL": {
+                    "description": "Required fixed upstream URL. The proxy appends the incoming path to any prefix.",
+                    "type": "string"
+                },
+                "watchNamespace": {
+                    "description": "Optional fixed namespace restriction in addition to namespaceSelector.",
+                    "type": "string"
+                }
+            }
+        },
+        "rbac": {
+            "type": "object",
+            "properties": {
+                "create": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "replicaCount": {
+            "description": "Number of independently authorizing proxy replicas.",
+            "type": "integer"
+        },
+        "resources": {
+            "type": "object",
+            "properties": {
+                "limits": {
+                    "type": "object",
+                    "properties": {
+                        "memory": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "requests": {
+                    "type": "object",
+                    "properties": {
+                        "cpu": {
+                            "type": "string"
+                        },
+                        "memory": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "securityContext": {
+            "type": "object",
+            "properties": {
+                "allowPrivilegeEscalation": {
+                    "type": "boolean"
+                },
+                "capabilities": {
+                    "type": "object",
+                    "properties": {
+                        "drop": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "readOnlyRootFilesystem": {
+                    "type": "boolean"
+                },
+                "runAsNonRoot": {
+                    "type": "boolean"
+                },
+                "runAsUser": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service": {
+            "type": "object",
+            "properties": {
+                "port": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "serviceAccount": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "type": "object"
+                },
+                "create": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "tolerations": {
+            "type": "array"
+        }
+    }
+}

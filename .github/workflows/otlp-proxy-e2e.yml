@@ -1,0 +1,27 @@
+name: OTLP proxy integration
+permissions: {}
+on:
+  pull_request:
+    paths:
+      - 'cmd/otlp-proxy/**'
+      - 'internal/otlpproxy/**'
+      - 'internal/writeauth/**'
+      - 'internal/meta/**'
+      - 'internal/config/**'
+      - 'charts/otlp-proxy/**'
+      - 'go.*'
+      - 'Taskfile.yml'
+      - 'taskfiles/**'
+      - 'scripts/e2e.sh'
+      - '.github/workflows/otlp-proxy-e2e.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Verify real TokenReview and OTLP contracts
+        run: task e2e:otlp-proxy

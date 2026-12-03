@@ -1,0 +1,38 @@
+discovery.kubernetes "pods" {
+  role = "pod"
+  attach_metadata {
+    namespace = true
+  }
+}
+
+discovery.relabel "logs" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_namespace_label_observability_addons_projectcapsule_dev_enabled"]
+    regex         = "true"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+}
+
+loki.source.kubernetes "logs" {
+  targets    = discovery.relabel.logs.output
+  forward_to = [loki.write.proxy.receiver]
+}
+
+loki.write "proxy" {
+  endpoint {
+    url = "http://loki-proxy.monitoring.svc:8080/push"
+  }
+}

@@ -1,0 +1,36 @@
+local.file "service_account" {
+  filename       = "/var/run/secrets/observability/token"
+  is_secret      = true
+  poll_frequency = "30s"
+}
+
+otelcol.auth.bearer "service_account" {
+  token = local.file.service_account.content
+}
+
+otelcol.receiver.otlp "apps" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.batch.apps.input]
+  }
+}
+
+otelcol.processor.batch "apps" {
+  send_batch_size     = 512
+  send_batch_max_size = 1024
+  output {
+    traces = [otelcol.exporter.otlphttp.tenant.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tenant" {
+  client {
+    endpoint = "http://otlp-proxy.monitoring.svc:4318"
+    auth     = otelcol.auth.bearer.service_account.handler
+  }
+}

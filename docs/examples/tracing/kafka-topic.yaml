@@ -1,0 +1,17 @@
+# Requires an existing Strimzi-managed cluster with at least three brokers.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: tempo-traces
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: observability-kafka
+spec:
+  partitions: 3
+  replicas: 3
+  config:
+    cleanup.policy: delete
+    min.insync.replicas: 2
+    # Capacity examples: the first reached limit wins, even for unread data.
+    retention.ms: 21600000
+    retention.bytes: 10737418240

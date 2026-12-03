@@ -35,3 +35,15 @@ public/
 .cache/
 .tmp
 *trivy*
+
+# Task and documentation build outputs
+.task/
+docs/node_modules/
+docs/resources/
+docs/hugo_stats.json
+docs/.hugo_build.lock
+__pycache__/
+
+# Devbox package profiles and generated shell state
+.devbox/
+.venv/

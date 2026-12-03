@@ -1,0 +1,58 @@
+discovery.kubernetes "pods" {
+  role = "pod"
+  attach_metadata {
+    namespace = true
+  }
+}
+
+discovery.relabel "logs" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_namespace_label_observability_addons_projectcapsule_dev_enabled"]
+    regex         = "true"
+    action        = "keep"
+  }
+  // Accept only an explicitly mapped namespace with a Kubernetes label value.
+  rule {
+    source_labels = ["__meta_kubernetes_namespace_label_observe_addons_projectcapsule_dev_org"]
+    regex         = "[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace_label_observe_addons_projectcapsule_dev_org"]
+    target_label  = "tenant_org"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_name"]
+    target_label  = "container"
+  }
+}
+
+loki.source.kubernetes "logs" {
+  targets    = discovery.relabel.logs.output
+  forward_to = [loki.process.tenant.receiver]
+}
+
+loki.process "tenant" {
+  stage.tenant {
+    label = "tenant_org"
+  }
+  stage.label_drop {
+    values = ["tenant_org"]
+  }
+  forward_to = [loki.write.direct.receiver]
+}
+
+loki.write "direct" {
+  endpoint {
+    url = "http://loki-gateway.monitoring.svc/loki/api/v1/push"
+  }
+}

@@ -1,0 +1,2 @@
+{{- $file := printf "examples/%s" (.Get "file") -}}
+{{- highlight (os.ReadFile $file) (.Get "lang") "" -}}

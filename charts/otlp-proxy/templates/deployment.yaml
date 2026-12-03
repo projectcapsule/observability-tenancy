@@ -1,0 +1,116 @@
+{{- if not (or .Values.upstreams.traces.httpURL .Values.upstreams.traces.grpcURL .Values.upstreams.metrics.httpURL .Values.upstreams.metrics.grpcURL .Values.upstreams.logs.httpURL .Values.upstreams.logs.grpcURL) }}
+{{- fail "configure at least one upstreams signal HTTP/gRPC URL" }}
+{{- end }}
+{{- if and .Values.monitoring.serviceMonitor.enabled (not .Values.monitoring.enabled) }}
+{{- fail "ServiceMonitor requires monitoring.enabled" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "helm.fullname" . }}
+  labels:
+    {{- include "helm.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "helm.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "helm.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "helm.serviceAccountName" . }}
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 45
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: otlp-proxy
+          image: "{{ .Values.image.registry | trimSuffix "/" }}/{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --listen-address=:4318
+            - {{ printf "--namespace-selector=%s" .Values.proxy.namespaceSelector | quote }}
+            - {{ printf "--service-account-audience=%s" .Values.proxy.audience | quote }}
+            - {{ printf "--service-account-selector=%s" .Values.proxy.serviceAccountSelector | quote }}
+            - {{ printf "--max-body-bytes=%d" (.Values.proxy.maxBodyBytes | int64) | quote }}
+            - {{ printf "--max-concurrent-requests=%d" (.Values.proxy.maxConcurrentRequests | int64) | quote }}
+            - {{ printf "--request-timeout=%s" .Values.proxy.requestTimeout | quote }}
+            - {{ printf "--shutdown-timeout=%s" .Values.proxy.shutdownTimeout | quote }}
+            {{- range $signal := list "traces" "metrics" "logs" }}
+            {{- $upstream := index $.Values.upstreams $signal }}
+            - {{ printf "--%s-http-url=%s" $signal $upstream.httpURL | quote }}
+            - {{ printf "--%s-grpc-url=%s" $signal $upstream.grpcURL | quote }}
+            {{- end }}
+            {{- if .Values.tls.secretName }}
+            - --tls-cert-file=/etc/otlp/tls/tls.crt
+            - --tls-key-file=/etc/otlp/tls/tls.key
+            {{- end }}
+            {{- if .Values.upstreams.caSecretName }}
+            - --upstream-ca-file=/etc/otlp/upstream-ca/ca.crt
+            {{- end }}
+            {{- if not .Values.monitoring.enabled }}
+            - --metrics-bind-address=0
+            {{- end }}
+          ports:
+            - name: otlp
+              containerPort: 4318
+            - name: health
+              containerPort: 10080
+            {{- if .Values.monitoring.enabled }}
+            - name: metrics
+              containerPort: 8081
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- if or .Values.tls.secretName .Values.upstreams.caSecretName }}
+          volumeMounts:
+            {{- if .Values.tls.secretName }}
+            - {name: inbound-tls, mountPath: /etc/otlp/tls, readOnly: true}
+            {{- end }}
+            {{- if .Values.upstreams.caSecretName }}
+            - {name: upstream-ca, mountPath: /etc/otlp/upstream-ca, readOnly: true}
+            {{- end }}
+          {{- end }}
+      {{- if or .Values.tls.secretName .Values.upstreams.caSecretName }}
+      volumes:
+        {{- if .Values.tls.secretName }}
+        - name: inbound-tls
+          secret: {secretName: {{ .Values.tls.secretName | quote }}}
+        {{- end }}
+        {{- if .Values.upstreams.caSecretName }}
+        - name: upstream-ca
+          secret: {secretName: {{ .Values.upstreams.caSecretName | quote }}}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

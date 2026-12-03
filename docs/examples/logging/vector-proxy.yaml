@@ -1,0 +1,67 @@
+data_dir: /var/lib/vector
+sources:
+  kubernetes:
+    type: kubernetes_logs
+    self_node_name: ${VECTOR_SELF_NODE_NAME}
+    extra_namespace_label_selector: observability.addons.projectcapsule.dev/enabled=true
+transforms:
+  namespace_stream:
+    type: remap
+    inputs: [kubernetes]
+    drop_on_error: true
+    drop_on_abort: true
+    source: |
+      .namespace = string!(.kubernetes.pod_namespace)
+      if .namespace == "" {
+        abort
+      }
+      .pod = string!(.kubernetes.pod_name)
+      .container = string!(.kubernetes.container_name)
+sinks:
+  loki:
+    type: loki
+    inputs: [namespace_stream]
+    endpoint: http://loki-proxy.monitoring.svc:8080
+    path: /push
+    # Dynamic stream labels use metadata supplied by the Kubernetes source.
+    dangerously_allow_unconfined_template_resolution: true
+    # loki-proxy has its own health listener, not Loki's /ready endpoint.
+    healthcheck:
+      enabled: false
+    compression: snappy
+    encoding:
+      codec: json
+    labels:
+      namespace: "{{ namespace }}"
+      pod: "{{ pod }}"
+      container: "{{ container }}"
+    batch:
+      max_bytes: 1048576
+    buffer:
+      type: disk
+      max_size: 536870912
+      when_full: block
+tests:
+  - name: retain-namespace-from-kubernetes-not-message
+    inputs:
+      - insert_at: namespace_stream
+        type: log
+        log_fields:
+          message: '{"namespace":"other-namespace"}'
+          namespace: other-namespace
+          kubernetes:
+            pod_namespace: team-a-apps
+            pod_name: app-a
+            container_name: app
+    outputs:
+      - extract_from: namespace_stream
+        conditions:
+          - type: vrl
+            source: .namespace == "team-a-apps"
+  - name: missing-namespace-is-dropped
+    inputs:
+      - insert_at: namespace_stream
+        type: log
+        log_fields:
+          namespace: other-namespace
+    no_outputs_from: [namespace_stream]

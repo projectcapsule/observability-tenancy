@@ -1,0 +1,44 @@
+name: Grafana org-sync e2e
+permissions:
+  contents: read
+on:
+  pull_request:
+    paths:
+      - 'cmd/read-proxy/**'
+      - 'cmd/grafana-org-sync/**'
+      - 'internal/grafanaorgsync/**'
+      - 'charts/grafana-org-sync/**'
+      - 'internal/readproxy/**'
+      - 'internal/controllers/authorization/**'
+      - 'internal/authorization/**'
+      - 'charts/read-proxy/**'
+      - 'e2e/**'
+      - 'go.*'
+      - 'Taskfile.yml'
+      - 'taskfiles/**'
+      - 'scripts/**'
+      - '.ko.yaml'
+      - '.github/workflows/grafana-org-sync-e2e.yml'
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310
+      - name: Run scoped real-cluster tests
+        env:
+          READ_PROXY_E2E_ARTIFACTS: /tmp/grafana-org-sync-e2e-artifacts
+          GRAFANA_ORG_SYNC_E2E_ARTIFACTS: /tmp/grafana-org-sync-e2e-artifacts
+        run: task e2e:grafana-org-sync
+      - name: Upload observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: grafana-org-sync-e2e
+          path: /tmp/grafana-org-sync-e2e-artifacts

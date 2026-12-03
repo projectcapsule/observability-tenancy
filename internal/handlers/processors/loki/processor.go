@@ -2,14 +2,9 @@ package loki
 
 import (
 	"fmt"
-	"strings"
-	"sync"
 
 	"github.com/go-logr/logr"
-	"github.com/gogo/protobuf/proto"
-	"github.com/golang/snappy"
 	"github.com/grafana/loki/pkg/push"
-	"github.com/pkg/errors"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/promql/parser"
 	fh "github.com/valyala/fasthttp"
@@ -20,218 +15,109 @@ import (
 	"github.com/peak-scale/observability-tenancy/internal/stores"
 )
 
-func NewLokiProcessor(
-	log logr.Logger,
-	c config.Config,
-	store *stores.NamespaceStore,
-	metrics *metrics.ProxyRecorder,
-) *handler.Handler {
+func NewLokiProcessor(log logr.Logger, c config.Config, store *stores.NamespaceStore, metrics *metrics.ProxyRecorder) *handler.Handler {
 	return handler.NewHandler(log, c, store, metrics, "loki-tenant", process, nil)
 }
 
-// Process Loki Stream for each request.
-func process(processor *handler.Handler, req *fh.Request) (map[string][]byte, error) {
-	wrReqIn, err := unmarshal(req.Body())
-	if err != nil {
-		return nil, err
+func process(h *handler.Handler, req *fh.Request, decoded []byte) ([]handler.TenantRequest, error) {
+	pr := &push.PushRequest{}
+	if err := pr.Unmarshal(decoded); err != nil {
+		return nil, fmt.Errorf("unable to unmarshal protobuf: %w", err)
 	}
 
-	if len(wrReqIn.Streams) == 0 {
-		return nil, errors.New("no streams found in the request")
+	if len(pr.Streams) == 0 {
+		return nil, fmt.Errorf("no streams found in the request")
 	}
 
-	m, err := createTenantRequests(processor, req, wrReqIn)
-	if err != nil {
-		return nil, err
-	}
-
-	return m, nil
+	return createTenantRequests(h, req, pr)
 }
 
-func unmarshal(b []byte) (*push.PushRequest, error) {
-	decoded, err := snappy.Decode(nil, b)
-	if err != nil {
-		return nil, errors.Wrap(err, "Unable to unpack Snappy")
-	}
+func createTenantRequests(h *handler.Handler, req *fh.Request, pr *push.PushRequest) ([]handler.TenantRequest, error) {
+	batches := make(map[string]*push.PushRequest)
 
-	req := &push.PushRequest{}
-	if err := proto.Unmarshal(decoded, req); err != nil {
-		return nil, errors.Wrap(err, "Unable to unmarshal protobuf")
-	}
-
-	return req, nil
-}
-
-//nolint:unused
-func marshal(wr *push.PushRequest) (bufOut []byte, err error) {
-	b := make([]byte, wr.Size())
-
-	// Marshal to Protobuf
-	if _, err = wr.MarshalTo(b); err != nil {
-		return
-	}
-
-	// Compress with Snappy
-	return snappy.Encode(nil, b), nil
-}
-
-func createTenantRequests(h *handler.Handler, req *fh.Request, pr *push.PushRequest) (r map[string][]byte, err error) {
-	m := sync.Map{}
-
-	var (
-		wg       sync.WaitGroup
-		errMutex sync.Mutex
-		firstErr error
-	)
-
+	resolver := handler.NewTenantResolver(h, req)
 	for _, stream := range pr.Streams {
-		wg.Add(1)
-
-		go func(stream push.Stream) {
-			defer wg.Done()
-
-			tenant, err := processStreamRequest(h, req, &stream)
-			if err != nil {
-				errMutex.Lock()
-
-				if firstErr == nil {
-					firstErr = err
-				}
-
-				errMutex.Unlock()
-
-				return
-			}
-
-			// Tenant & Total
-			h.Metrics.MetricTimeseriesReceived.WithLabelValues(tenant).Inc()
-			h.Metrics.MetricTimeseriesReceived.WithLabelValues("").Inc()
-
-			v, _ := m.LoadOrStore(tenant, &push.PushRequest{Streams: []push.Stream{}})
-
-			pr, ok := v.(*push.PushRequest)
-			if !ok {
-				h.Log.Error(fmt.Errorf("expected *push.PushRequest, got %T", v), "Unable to marshal tenant request")
-
-				return
-			}
-
-			pr.Streams = append(pr.Streams, stream)
-		}(stream)
-	}
-
-	wg.Wait()
-
-	if firstErr != nil {
-		return nil, firstErr
-	}
-
-	r = make(map[string][]byte)
-
-	m.Range(func(tenant, pushReq any) bool {
-		writeReq, ok := pushReq.(*push.PushRequest)
-		if !ok {
-			h.Log.Error(fmt.Errorf("expected *push.PushRequest, got %T", tenant), "Unable to marshal tenant request")
-
-			return true
-		}
-
-		buf, err := proto.Marshal(writeReq)
+		tenant, err := processStreamRequest(h, resolver, &stream)
 		if err != nil {
-			h.Log.Error(err, "failed to marshal request")
-
-			return true
+			return nil, err
 		}
 
-		strTenant, ok := tenant.(string)
-		if !ok {
-			h.Log.Error(fmt.Errorf("expected tenant to be a string, got %T", tenant), "Unable to marshal tenant request")
-
-			return false
+		batch := batches[tenant]
+		if batch == nil {
+			batch = &push.PushRequest{}
+			batches[tenant] = batch
 		}
 
-		r[strTenant] = buf
+		batch.Streams = append(batch.Streams, stream)
+	}
 
-		return true
-	})
+	requests := make([]handler.TenantRequest, 0, len(batches))
+	for tenant, batch := range batches {
+		if !h.Config.ServiceAccountAuth.Enabled {
+			h.Metrics.MetricTimeseriesReceived.WithLabelValues(tenant).Add(float64(len(batch.Streams)))
+		}
 
-	return r, nil
+		requests = append(requests, handler.TenantRequest{Tenant: tenant, Payload: batch, Items: len(batch.Streams)})
+	}
+
+	if !h.Config.ServiceAccountAuth.Enabled {
+		h.Metrics.MetricTimeseriesReceived.WithLabelValues("").Add(float64(len(pr.Streams)))
+	}
+
+	return requests, nil
 }
 
-func processStreamRequest(processor *handler.Handler, req *fh.Request, stream *push.Stream) (tenant string, err error) {
-	var (
-		namespace      string
-		namespaceLabel string
-	)
-
-	var streamLabels labels.Labels
-
-	if streamLabels, err = parseStreamLabels(stream.Labels); err != nil {
+func processStreamRequest(h *handler.Handler, resolver *handler.TenantResolver, stream *push.Stream) (string, error) {
+	streamLabels, err := parseStreamLabels(stream.Labels)
+	if err != nil {
 		return "", err
 	}
 
-	streamLabels.Range(func(l labels.Label) {
-		for _, configuredLabel := range processor.Config.Tenant.Labels {
-			if l.Name == configuredLabel {
-				namespace = streamLabels.Get(configuredLabel)
-				namespaceLabel = configuredLabel
+	var namespace, namespaceLabel string
 
-				processor.Log.V(5).Info("found", "label", configuredLabel, "value", namespace)
+	debug := h.Log.V(5)
+
+	streamLabels.Range(func(l labels.Label) {
+		for _, configuredLabel := range h.Config.Tenant.Labels {
+			if l.Name == configuredLabel {
+				namespace, namespaceLabel = l.Value, l.Name
+				if debug.Enabled() {
+					debug.Info("found", "label", configuredLabel, "value", namespace)
+				}
 
 				break
 			}
 		}
 	})
 
-	labelBuilder := labels.NewBuilder(streamLabels)
-
-	mapping := processor.Store.GetOrg(namespace)
-	if mapping == nil {
-		if processor.Config.Tenant.Default == "" {
-			return "", fmt.Errorf("no tenant assigned for %s: labels {'%s'} not found and no defaulting defined", namespace, strings.Join(processor.Config.Tenant.Labels, "','"))
-		}
-
-		tenant = processor.Config.Tenant.Default
-	} else {
-		// Add Additional Labels
-		if mapping.Labels != nil {
-			for l, k := range mapping.Labels {
-				labelBuilder.Set(l, k)
-			}
-		}
-
-		tenant = mapping.Organisation
+	tenant, err := resolver.Resolve(namespace)
+	if err != nil {
+		return "", err
 	}
 
-	tenantPrefix := processor.Config.Tenant.Prefix
-
-	if processor.Config.Tenant.PrefixPreferSource {
-		sourceTenantPrefix := string(req.Header.Peek(processor.Config.Tenant.Header))
-		if sourceTenantPrefix != "" {
-			tenantPrefix = sourceTenantPrefix + "-"
-		}
+	remove := namespaceLabel != "" && h.Config.Tenant.LabelRemove
+	if len(tenant.Labels) == 0 && h.Config.Tenant.TenantLabel == "" && !remove {
+		return tenant.ID, nil
 	}
 
-	tenant = tenantPrefix + tenant
-
-	// Add Tenant as Label
-	if processor.Config.Tenant.TenantLabel != "" {
-		labelBuilder.Set(processor.Config.Tenant.TenantLabel, tenant)
+	builder := labels.NewBuilder(streamLabels)
+	for name, value := range tenant.Labels {
+		builder.Set(name, value)
 	}
 
-	// Handling Label Removing
-	if namespaceLabel != "" && processor.Config.Tenant.LabelRemove {
-		// Order is important. See:
-		// https://github.com/thanos-io/thanos/issues/6452
-		// https://github.com/prometheus/prometheus/issues/11505
-		labelBuilder.Del(namespaceLabel)
+	if h.Config.Tenant.TenantLabel != "" {
+		builder.Set(h.Config.Tenant.TenantLabel, tenant.ID)
 	}
 
-	stream.Labels = labelBuilder.Labels().String()
+	if remove {
+		builder.Del(namespaceLabel)
+	}
 
-	return tenant, err
+	stream.Labels = builder.Labels().String()
+
+	return tenant.ID, nil
 }
 
-func parseStreamLabels(labels string) (labels.Labels, error) {
-	return parser.NewParser(parser.Options{}).ParseMetric(labels)
+func parseStreamLabels(s string) (labels.Labels, error) {
+	return parser.NewParser(parser.Options{}).ParseMetric(s)
 }
