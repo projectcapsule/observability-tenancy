@@ -270,7 +270,7 @@ helm-plugin-schema:
 	$(HELM) plugin install https://github.com/$(HELM_SCHEMA_LOOKUP).git --version $(HELM_SCHEMA_VERSION) $(HELM_SCHEMA_INSTALL_FLAGS)
 
 HELM_DOCS         := $(LOCALBIN)/helm-docs
-HELM_DOCS_VERSION := v1.14.2
+HELM_DOCS_VERSION := v1.15.1
 HELM_DOCS_LOOKUP  := norwoodj/helm-docs
 helm-doc:
 	@$(call go-install-tool,$(HELM_DOCS),github.com/$(HELM_DOCS_LOOKUP)/cmd/helm-docs@$(HELM_DOCS_VERSION))
