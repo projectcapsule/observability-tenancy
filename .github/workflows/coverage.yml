@@ -49,7 +49,7 @@ jobs:
         run: task test
       - name: Check secret
         id: checksecret
-        uses: ./.github/actions/exists
+        uses: projectcapsule/github-actions/exists@5c91d9af3caab280f9281d3d7143eed32594c59d
         with:
           value: ${{ secrets.CODECOV_TOKEN }}
       - name: Upload Report to Codecov

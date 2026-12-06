@@ -20,6 +20,35 @@ tasks:
       - for: {var: COMPONENTS}
         task: push:one
         vars: {COMPONENT: '{{.ITEM}}'}
+  export:
+    desc: Export one multi-platform image and native SBOMs without publishing.
+    deps: [':tools:ko']
+    requires:
+      vars:
+        - {name: COMPONENT, enum: [cortex-proxy, loki-proxy, read-proxy, grafana-org-sync, cortex-rule-distributor, otlp-proxy]}
+    vars:
+      EXPORT_DIR: '{{.EXPORT_DIR | default (printf "%s/dist/images/%s" .ROOT_DIR .COMPONENT)}}'
+    env:
+      COMPONENT: '{{.COMPONENT}}'
+      KO_DOCKER_REPO: '{{.KO_DOCKER_REPO | default (printf "%s/%s/%s" .REGISTRY .REPOSITORY .COMPONENT)}}'
+      EXPORT_DIR: '{{.EXPORT_DIR}}'
+      KO_TAGS: '{{.KO_TAGS}}'
+      PLATFORMS: '{{.PLATFORMS}}'
+      LD_FLAGS: '{{.LD_FLAGS}}'
+    cmds:
+      - |
+        if [[ -e "$EXPORT_DIR/image" || -e "$EXPORT_DIR/sbom" ]]; then
+          echo 'Use a fresh EXPORT_DIR for each image export.' >&2
+          exit 1
+        fi
+        mkdir -p "$EXPORT_DIR/sbom" .task
+        # ko interprets the layout path as a repository name when returning it.
+        # A relative lowercase staging path also works in macOS paths with spaces.
+        staging=".task/ko-export-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        mkdir "$staging"
+        trap 'rm -rf -- "$staging"' EXIT
+        "{{.LOCALBIN}}/ko" build "./cmd/$COMPONENT/" --bare --tags="$KO_TAGS" --push=false --platform="$PLATFORMS" --ldflags "$LD_FLAGS" --oci-layout-path="$staging/image" --sbom-dir="$EXPORT_DIR/sbom"
+        mv -- "$staging/image" "$EXPORT_DIR/image"
   login:
     desc: Authenticate ko using REGISTRY_USERNAME and REGISTRY_PASSWORD.
     deps: [':tools:ko']

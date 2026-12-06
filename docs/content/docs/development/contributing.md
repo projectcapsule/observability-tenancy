@@ -71,10 +71,43 @@ task image:build            # all six images; Docker only, no registry push
 ```
 
 Override `REGISTRY`, `REPOSITORY`, `VERSION`, `KO_TAGS` and `IMAGE_PLATFORM` as
-needed. Publishing is explicit: authenticate with `task image:login`, then
+needed. Manual publishing is explicit: authenticate with `task image:login`, then
 run `task image:push:COMPONENT` or `task image:push`. Publishing uses `PLATFORMS`
-(default `linux/amd64,linux/arm64`). CI signs immutable image references and
-retains the provenance workflow. No task that builds or tests publishes images.
+(default `linux/amd64,linux/arm64`). No task that builds or tests publishes images.
+
+Export an image and its native SPDX SBOMs without registry credentials:
+
+```sh
+task image:export COMPONENT=otlp-proxy VERSION=1.2.3 EXPORT_DIR=/tmp/otlp-export
+```
+
+Use a fresh `EXPORT_DIR` for each export. It contains an OCI layout in `image/`
+and native ko SBOMs in `sbom/`. The export supports multi-platform images without
+a local Docker daemon.
+
+## Release provenance
+
+CI calls the SHA-pinned `release-ko.yml` and `release-helm.yml` reusable workflows
+in [the central actions repository](https://github.com/projectcapsule/github-actions).
+The image workflow invokes `task image:export`; the chart workflow packages the
+chart. These build jobs have read-only tokens and no signing or publishing
+credentials. Each transfers its immutable artifact to a fresh publisher runner.
+
+The publisher checks image platform/config agreement with `crane validate` and
+reads chart metadata through Helm before signing and attesting releases. GitHub’s
+official action generates standard SLSA v1 provenance from the source and workflow
+identity. It executes only central code and does not restore build caches.
+Native ko SBOM files and attachments are retained. This separation implements the
+isolation and provenance controls for SLSA Build Level 3; the release path and
+consumer policy must be validated with a GitHub-hosted release before claiming
+that level for released artifacts.
+
+Consumers verify the approved central workflow, its pinned commit, and the source
+commit using `gh attestation verify`. See
+[release artifact verification](https://github.com/projectcapsule/observability-tenancy/blob/main/SECURITY.md)
+for the image and Helm commands, and the
+[central builder trust model](https://github.com/projectcapsule/github-actions/blob/main/release-builder/README.md)
+for the boundary and supported inputs.
 
 ## Cluster tests
 
