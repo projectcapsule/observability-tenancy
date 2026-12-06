@@ -15,7 +15,7 @@ task --list
 ```
 
 `devbox.json` declares the base tools and `devbox.lock` fixes their resolved
-packages for Apple Silicon macOS and arm64/x86_64 Linux. It includes Go 1.27.1 (matching
+packages for Apple Silicon macOS and arm64/x86_64 Linux. It includes Go 1.27.4 (matching
 `go.mod`), Task 3.45.5, prek 0.5.5, Node 24/npm, Python, Helm, kubectl, Git,
 Bash, coreutils, curl, ShellCheck and Docker's CLI. Project-specific Go tools
 remain pinned in `taskfiles/tools.yml` and are installed under `bin/` on demand.
@@ -41,7 +41,7 @@ For an intentional dependency update, edit the package constraints, run
 `go.mod` and the CI setup action. `.devbox/` is generated local state and is
 ignored.
 
-Without Devbox, install Go 1.27.1, Task 3.45.5 or newer, prek 0.5.5 or newer,
+Without Devbox, install Go 1.27.4, Task 3.45.5 or newer, prek 0.5.5 or newer,
 Helm, Python 3, Node 24–26/npm, and Docker for image/example/cluster tests.
 
 ## Local checks

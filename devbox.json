@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.18.4/.schema/devbox.schema.json",
   "packages": {
-    "go": "1.27.1",
+    "go": "1.27.4",
     "go-task": "3.45.5",
     "prek": "0.5.5",
     "kubernetes-helm": "4.3.1",

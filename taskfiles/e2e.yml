@@ -38,6 +38,10 @@ tasks:
     desc: Install the logs proxy in the named Kind cluster.
     deps: [':tools:kind']
     cmds: [bash scripts/e2e.sh install:loki]
+  install:tenants:
+    desc: Install the tenant namespaces and wait for their podinfo releases.
+    deps: [':tools:kind']
+    cmds: [bash scripts/e2e.sh install:tenants]
   load:cortex:
     desc: Load the metrics proxy image into the named Kind cluster.
     deps: [':tools:kind']

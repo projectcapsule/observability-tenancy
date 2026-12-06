@@ -31,6 +31,7 @@ distro() {
   kubectl -n flux-system wait --for=condition=Available deployment --all --timeout=180s
   kubectl apply -k e2e/manifests/distro
   wait_releases
+  kubectl -n monitoring-system rollout status statefulset/mimir --timeout=300s
 }
 wait_releases() {
   # A missing HelmRelease is not a successful readiness check.
@@ -41,11 +42,25 @@ wait_releases() {
   kubectl wait --for=condition=Ready helmrelease --all -A --timeout=600s
 }
 install_proxy() {
-  helm upgrade --install "$1" "charts/$1" --namespace monitoring-system --create-namespace \
-    --set-string image.tag="$VERSION" --set image.pullPolicy=Never --wait --timeout=5m
+  local component=$1 backend
+  case "$component" in
+    cortex-proxy) backend=http://mimir.monitoring-system.svc:8080/api/v1/push ;;
+    loki-proxy) backend=http://loki-gateway.monitoring-system.svc/loki/api/v1/push ;;
+    *) echo "Unknown ingestion proxy: $component" >&2; return 1 ;;
+  esac
+  helm upgrade --install "$component" "charts/$component" --namespace monitoring-system --create-namespace \
+    --set-string image.registry="$REGISTRY" --set-string image.repository="$REPOSITORY/$component" \
+    --set-string image.tag="$VERSION" --set image.pullPolicy=Never \
+    --set-string config.backend.url="$backend" --set-string 'config.tenant.labels[0]=namespace' \
+    --set-string config.tenant.default=platform --wait --timeout=5m
+}
+install_tenants() {
+  kubectl apply -k e2e/manifests/tenants
+  kubectl -n flux-system wait helmrelease/podinfo-solar helmrelease/podinfo-wind helmrelease/podinfo-green \
+    --for=condition=Ready --timeout=300s
 }
 build_and_load() {
-  VERSION="$VERSION" KO_TAGS="$VERSION" task image:build
+  env VERSION="$VERSION" KO_TAGS="$VERSION" task image:build
   for component in cortex-proxy loki-proxy read-proxy grafana-org-sync cortex-rule-distributor otlp-proxy; do
     kind load docker-image --name "$KIND_CLUSTER" "$(image "$component")"
   done
@@ -55,6 +70,7 @@ install_all() {
   distro
   install_proxy cortex-proxy
   install_proxy loki-proxy
+  install_tenants
 }
 execute() { go test -count=1 -v ./e2e -timeout=20m -ginkgo.vv; }
 capsule_crds() {
@@ -71,6 +87,7 @@ case "${1:?specify an e2e action}" in
   install:distro) select_cluster; distro ;;
   install:cortex) select_cluster; install_proxy cortex-proxy ;;
   install:loki) select_cluster; install_proxy loki-proxy ;;
+  install:tenants) select_cluster; install_tenants ;;
   load:cortex) kind load docker-image --name "$KIND_CLUSTER" "$(image cortex-proxy)" ;;
   load:loki) kind load docker-image --name "$KIND_CLUSTER" "$(image loki-proxy)" ;;
   wait) select_cluster; wait_releases ;;
