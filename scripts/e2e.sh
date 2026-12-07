@@ -8,6 +8,7 @@ export PATH="${LOCALBIN:-$PWD/bin}:$PATH"
 : "${REPOSITORY:=peak-scale/observability-tenancy}"
 : "${VERSION:=0.0.0}"
 : "${GRAFANA_E2E_IMAGE:=grafana/grafana:13.3.0}"
+: "${CAPSULE_CHART_VERSION:=0.15.2}"
 export REGISTRY REPOSITORY
 scratch=$(mktemp -d)
 export KUBECONFIG="$scratch/kubeconfig"
@@ -67,15 +68,18 @@ build_and_load() {
 }
 install_all() {
   build_and_load
+  install_capsule
   distro
   install_proxy cortex-proxy
   install_proxy loki-proxy
   install_tenants
 }
 execute() { go test -count=1 -v ./e2e -timeout=20m -ginkgo.vv; }
-capsule_crds() {
-  capsule_module=$(go list -m -f '{{.Dir}}' github.com/projectcapsule/capsule)
-  kubectl apply --server-side -f "$capsule_module/charts/capsule/crds/capsule.clastix.io_tenants.yaml"
+install_capsule() {
+  # CRD-only mode supplies the Tenant API used by the authorization suites.
+  helm upgrade --install capsule capsule --repo https://projectcapsule.github.io/charts \
+    --version "$CAPSULE_CHART_VERSION" --namespace capsule-system --create-namespace \
+    --set crds.exclusive=true --wait --timeout=5m
   kubectl wait --for=condition=Established crd/tenants.capsule.clastix.io --timeout=60s
 }
 case "${1:?specify an e2e action}" in
@@ -100,7 +104,7 @@ case "${1:?specify an e2e action}" in
   read-proxy)
     KIND_CLUSTER="${READ_PROXY_KIND_NAME:-read-proxy-e2e-$(date +%s)}"; VERSION=e2e
     KO_TAGS=e2e task image:build:read-proxy
-    create; kind load docker-image --name "$KIND_CLUSTER" "$(image read-proxy)"; capsule_crds
+    create; kind load docker-image --name "$KIND_CLUSTER" "$(image read-proxy)"; install_capsule
     READ_PROXY_E2E_IMAGE_TAG=e2e go test ./e2e -count=1 -v -timeout=15m -ginkgo.label-filter=read-proxy
     ;;
   grafana-org-sync)
@@ -109,7 +113,7 @@ case "${1:?specify an e2e action}" in
     docker pull "$GRAFANA_E2E_IMAGE"; docker pull nginx:1.29-alpine
     create
     kind load docker-image --name "$KIND_CLUSTER" "$(image grafana-org-sync)" "$(image read-proxy)" "$GRAFANA_E2E_IMAGE" nginx:1.29-alpine
-    capsule_crds
+    install_capsule
     GRAFANA_E2E_IMAGE="$GRAFANA_E2E_IMAGE" GRAFANA_ORG_SYNC_E2E_IMAGE_TAG=e2e READ_PROXY_E2E_IMAGE_TAG=e2e \
       go test ./e2e -count=1 -v -timeout=20m -ginkgo.v '-ginkgo.label-filter=grafana-org-sync || read-proxy'
     ;;

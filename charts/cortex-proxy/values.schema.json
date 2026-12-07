@@ -179,7 +179,7 @@
                             "type": "boolean"
                         },
                         "setNamespaceAsDefault": {
-                            "description": "When no tenant ID is defined via namespace annotations, use the namespace name as tenant ID.",
+                            "description": "When no tenant ID is defined via namespace annotations, use the namespace name as tenant ID. -- This has priority over the `default` tenant ID.",
                             "type": "boolean"
                         },
                         "tenantLabel": {
