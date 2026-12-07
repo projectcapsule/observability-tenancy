@@ -19,7 +19,7 @@ import (
 
 func renderOTLP(t *testing.T, flags ...string) map[string]*unstructured.Unstructured {
 	t.Helper()
-	args := append([]string{"template", "otlp-proxy", "../../charts/otlp-proxy", "--namespace", "monitoring", "--values", "../../charts/otlp-proxy/ci/values.yaml"}, flags...)
+	args := append([]string{"template", "otlp-proxy", "../../charts/otlp-proxy", "--namespace", "monitoring", "--values", "../../charts/otlp-proxy/ci/test-values.yaml"}, flags...)
 	raw, err := exec.Command("helm", args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("helm: %v\n%s", err, raw)
@@ -82,7 +82,7 @@ func TestOTLPChartKeepsAuthenticationAndExposesBothTransports(t *testing.T) {
 }
 
 func TestOTLPChartRejectsMissingUpstreamsAndInvalidLimits(t *testing.T) {
-	for _, flags := range [][]string{nil, {"--values", "../../charts/otlp-proxy/ci/values.yaml", "--set", "proxy.maxConcurrentRequests=0"}, {"--values", "../../charts/otlp-proxy/ci/values.yaml", "--set", "proxy.audience="}} {
+	for _, flags := range [][]string{nil, {"--values", "../../charts/otlp-proxy/ci/test-values.yaml", "--set", "proxy.maxConcurrentRequests=0"}, {"--values", "../../charts/otlp-proxy/ci/test-values.yaml", "--set", "proxy.audience="}} {
 		args := append([]string{"template", "otlp", "../../charts/otlp-proxy"}, flags...)
 		if output, err := exec.Command("helm", args...).CombinedOutput(); err == nil {
 			t.Fatalf("invalid configuration rendered: %v\n%s", flags, output)
