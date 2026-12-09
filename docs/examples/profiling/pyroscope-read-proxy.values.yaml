@@ -1,0 +1,18 @@
+replicaCount: 2
+proxy:
+  upstreamURL: http://pyroscope-query-frontend.monitoring.svc:4040
+  watchNamespace: monitoring
+  namespaceSelector: observability.addons.projectcapsule.dev/authorization=true
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  authorizationVerb: query
+  maxTenants: 1
+  allowedMethods: [GET, POST]
+  allowedPaths:
+    - /querier[.]v1[.]QuerierService/(ProfileTypes|LabelNames|LabelValues|Series|SelectSeries|SelectMergeStacktraces|SelectMergeProfile|SelectMergeSpanProfile|SelectHeatmap|Diff)
+oidc:
+  issuerURL: https://idp.example/realms/example
+  audience: grafana
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"

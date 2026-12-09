@@ -1,0 +1,18 @@
+# Optional alternative: explicit OIDC machine write grants, not SA-label policy.
+replicaCount: 2
+proxy:
+  upstreamURL: http://tempo-distributor.monitoring.svc:4318
+  watchNamespace: monitoring
+  namespaceSelector: observability.addons.projectcapsule.dev/authorization=true
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  authorizationVerb: write-traces
+  maxTenants: 1
+  allowedMethods: [POST]
+  allowedPaths: [/v1/traces]
+oidc:
+  issuerURL: https://idp.example/realms/example
+  audience: observability-ingest
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"

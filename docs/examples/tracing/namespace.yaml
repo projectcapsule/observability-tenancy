@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/enabled: "true"
+    observability.addons.projectcapsule.dev/rules: enabled
+    # Single-org discovery/NetworkPolicy mirror; keep equal to the annotation.
+    observe.addons.projectcapsule.dev/org: team-a
+  annotations:
+    # Canonical org routing for ingestion and rule distribution.
+    observe.addons.projectcapsule.dev/org: team-a

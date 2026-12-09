@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: observability-delivery-check
+  namespace: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/rule-scope: workload
+spec:
+  groups:
+    - name: delivery-check
+      rules:
+        - alert: ObservabilityDeliveryCheck
+          expr: vector(1)
+          for: 1m
+          labels:
+            severity: info
+            purpose: delivery-check
+          annotations:
+            summary: Controlled observability notification delivery check

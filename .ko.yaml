@@ -6,3 +6,11 @@ builds:
   main: ./cmd/cortex-proxy/
 - id: loki-proxy
   main: ./cmd/loki-proxy/
+- id: read-proxy
+  main: ./cmd/read-proxy/
+- id: grafana-org-sync
+  main: ./cmd/grafana-org-sync/
+- id: cortex-rule-distributor
+  main: ./cmd/cortex-rule-distributor/
+- id: otlp-proxy
+  main: ./cmd/otlp-proxy/

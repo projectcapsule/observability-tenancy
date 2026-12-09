@@ -1,24 +1,36 @@
-# Capsule ❤️ Cortex
+# loki-proxy
 
-![Logo](https://github.com/projectcapsule/cortex-proxy/blob/main/docs/images/logo.png)
+Route Snappy-compressed Loki protobuf log batches to storage orgs using Kubernetes Namespace metadata.
+
+Org routing supports the Namespace annotation
+`observe.addons.projectcapsule.dev/org`, with a same-key single-org label fallback
+when the annotation is absent. Ingestion requires one resolved org; conflicting
+label/annotation values and multi-org annotations are rejected. Namespace/account
+selectors remain labels under `observability.addons.projectcapsule.dev/`.
 
 ## Installation
 
-1. Install Helm Chart:
+From the repository root, adapt the example backend and namespace selector,
+then install the local chart with an image tag built/published from this checkout:
 
-        $ helm install cortex-tenant oci://ghcr.io/projectcapsule/charts/cortex-proxy  -n monitioring-system
+```sh
+helm upgrade --install loki-proxy ./charts/loki-proxy \
+  --namespace monitoring --create-namespace \
+  --values docs/examples/logging/proxy.values.yaml \
+  --set-string image.tag="${PROXY_IMAGE_TAG:?set a built image tag}"
+```
 
-3. Show the status:
+The example serves a platform-owned collector and has ServiceAccount
+write authentication disabled. Restrict access to that trusted collector path.
+For tenant-managed writers, enable `config.serviceAccountAuth.enabled` and
+configure the namespace/account selectors and audience described in the guides.
+The chart does not install the storage backend or protect namespace metadata
+through admission policy.
 
-        $ helm status cortex-tenant -n monitioring-system
-
-4. Upgrade the Chart
-
-        $ helm upgrade cortex-tenant oci://ghcr.io/projectcapsule/charts/cortex-proxy --version 0.4.7
-
-5. Uninstall the Chart
-
-        $ helm uninstall cortex-tenant -n monitioring-system
+- [Installation](../../docs/content/docs/logging/loki-proxy/installation.md)
+- [Architecture](../../docs/content/docs/logging/loki-proxy/architecture.md)
+- [Usage](../../docs/content/docs/logging/loki-proxy/usage.md)
+- [Shared org metadata and compatibility](../../docs/content/docs/guides/namespace-association.md)
 
 ## Values
 
@@ -70,13 +82,18 @@ The following Values are available for this chart.
 | config.backend.auth.password | string | `""` | Password |
 | config.backend.auth.username | string | `""` | Username |
 | config.backend.url | string | `"http://loki-distributor.cortex.svc:8080/api/v1/push"` | Where to send the modified requests (Cortex) |
-| config.concurrency | int | `1000` | Max number of parallel incoming HTTP requests to handle |
+| config.concurrency | int | `1000` | Maximum number of concurrent incoming HTTP connections |
 | config.httpErrorCode | int | `429` | HTTP error code to return when the request is rejected (backend unavailable, no tenant found, etc.). 429 indicates for most clients that the request was rejected and that it should be retried later. |
 | config.ipv6 | bool | `false` | Whether to enable querying for IPv6 records |
 | config.maxConnectionDuration | string | `"0s"` | Maximum duration to keep outgoing connections alive (to Cortex/Mimir) Useful for resetting L4 load-balancer state Use 0 to keep them indefinitely |
-| config.maxConnectionsPerHost | int | `64` | This parameter sets the limit for the count of outgoing concurrent connections to Cortex / Mimir. By default it's 64 and if all of these connections are busy you will get errors when pushing from Prometheus. If your `target` is a DNS name that resolves to several IPs then this will be a per-IP limit. |
+| config.maxConnectionsPerHost | int | `64` | Maximum concurrent outgoing tenant requests per proxy, shared across all incoming batches. Serialization and compression wait for capacity within the batch timeout. |
+| config.maxDecodedBodySize | int | `33554432` | Maximum uncompressed input or serialized tenant protobuf size in bytes (32 MiB). Oversized inputs return HTTP 413. |
+| config.maxInFlightBytes | int | `67108864` | Admission budget for the sum of compressed and decoded input bytes held by active batches (64 MiB). Exhaustion returns httpErrorCode. This excludes Go object overhead and outgoing buffers; size pod memory accordingly. |
 | config.metadata | bool | `false` | Whether to forward metrics metadata from Prometheus to Cortex Since metadata requests have no timeseries in them - we cannot divide them into tenants So the metadata requests will be sent to the default tenant only, if one is not defined - they will be dropped |
 | config.selector | object | `{}` | Specify which tenants should be selected for this proxy. Tenants not matching the labels are not considered by the controller. |
+| config.serviceAccountAuth.audience | string | `"observability-write"` | Required token audience. Clients must project or request tokens for this audience. |
+| config.serviceAccountAuth.enabled | bool | `false` | Require a verified ServiceAccount in a selected namespace with matching account labels; scope writes to that namespace's org. False preserves existing trusted-collector behavior. |
+| config.serviceAccountAuth.serviceAccountSelector | string | `"observability.addons.projectcapsule.dev/write=true"` | Nonempty ServiceAccount label selector for opt-in writers. Namespace selection reuses config.selector. |
 | config.tenant.acceptAll | bool | `false` | Enable if you want all metrics from Prometheus to be accepted with a 204 HTTP code regardless of the response from Cortex. This can lose metrics if Cortex is throwing rejections. |
 | config.tenant.default | string | `""` | Which tenant ID to use if the label is missing in any of the timeseries If this is not set or empty then the write request with missing tenant label will be rejected with HTTP code 400 |
 | config.tenant.header | string | `"X-Scope-OrgID"` | To which header to add the tenant ID |
@@ -87,7 +104,7 @@ The following Values are available for this chart.
 | config.tenant.setHeader | bool | `true` | Whether to set the HTTP header (Header above) with the tenant ID. If false, no header will be set. Useful when you just want to aggregate the tenant as label to the data set. |
 | config.tenant.setNamespaceAsDefault | bool | `false` | This has priority over the `default` tenant ID. |
 | config.tenant.tenantLabel | string | `""` | Set this value to add the evaluated tenant as label on the data set. If empty, no label is added |
-| config.timeout | string | `"10s"` | HTTP request timeout |
+| config.timeout | string | `"10s"` | Timeout for processing and delivering an incoming batch, including waiting for backend capacity |
 | config.timeoutShutdown | string | `"10s"` | Timeout to wait on shutdown to allow load balancers detect that we're going away. During this period after the shutdown command the /alive endpoint will reply with HTTP 503. Set to 0s to disable. |
 
 ### Autoscaling Parameters

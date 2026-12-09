@@ -1,52 +1,97 @@
-# Release Artifacts
+# Release artifacts
 
-[See all the available artifacts](https://github.com/orgs/projectcapsule/packages?repo_name=cortex-proxy)
+New releases publish six component images under
+`ghcr.io/projectcapsule/observability-tenancy/` and OCI Helm charts under
+`ghcr.io/projectcapsule/charts/`. See the
+[published packages](https://github.com/orgs/projectcapsule/packages?repo_name=observability-tenancy).
 
-## Verifing
+## Verify build provenance
 
-To verify artifacts you need to have [cosign installed](https://github.com/sigstore/cosign#installation). This guide assumes you are using v2.x of cosign. All of the signatures are created using [keyless signing](https://docs.sigstore.dev/verifying/verify/#keyless-verification-using-openid-connect).
-To verify the signature of the docker image, run the following command. Replace `<release_tag>` with an [available release tag](https://github.com/peak-scale/observability-tenancy/pkgs/container/cortex-proxy). The value `release_tag` is a release but without the prefix `v` (eg. `0.1.0-alpha.3`).
+Current image and Helm release workflows call reviewed, SHA-pinned reusable
+builders in `projectcapsule/github-actions`. An unprivileged job builds the image
+or packages the chart; a fresh job validates, publishes, signs, and attests it.
+The publisher executes only central code and has exclusive access to signing
+credentials. The official GitHub attestation action generates the standard SLSA v1 predicate.
+See the [builder trust model](https://github.com/projectcapsule/github-actions/blob/main/release-builder/README.md).
 
-    VERSION=<release_tag> cosign verify ghcr.io/peak-scale/observability-tenancy:${VERSION} \
-      --certificate-identity-regexp="https://github.com/peak-scale/observability-tenancy/.github/workflows/docker-publish.yml@refs/tags/*" \
-      --certificate-oidc-issuer="https://token.actions.githubusercontent.com" | jq
+This design implements the isolation and provenance controls for SLSA Build Level
+3. Validate the GitHub-hosted release and consumer policy before claiming Level 3
+for its artifacts. The scope is images and OCI charts produced by these builders;
+the separate GoReleaser binary workflow has its own signing process.
 
-To verify the signature of the helm image, run the following command. Replace `<release_tag>` with an [available release tag](https://github.com/peak-scale/observability-tenancy/pkgs/container/charts%2Fcortex-proxy). The value `release_tag` is a release but without the prefix `v` (eg. `0.1.0-alpha.3`)
+Install the [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) and
+authenticate to GitHub and GHCR as required. Set the following from independently
+trusted release information:
 
-    VERSION=<release_tag> cosign verify ghcr.io/projectcapsule/charts/cortex-proxy:${VERSION} \
-      --certificate-identity-regexp="https://github.com/peak-scale/observability-tenancy/.github/workflows/helm-publish.yml@refs/tags/*" \
-      --certificate-oidc-issuer="https://token.actions.githubusercontent.com" | jq
+- `IMAGE_DIGEST` and `CHART_DIGEST`: published `sha256:...` digests.
+- `SOURCE_COMMIT`: the full source commit referenced by the release tag.
+- `BUILDER_COMMIT`: the full reviewed central workflow commit pinned in the
+  release's `docker-publish.yml` and `helm-publish.yml`.
 
-## Verifying Provenance
+For an image, such as `otlp-proxy`:
 
-We create and attest the provenance of our builds using the [SLSA standard](https://slsa.dev/spec/v0.2/provenance) and meets the [SLSA Level 3](https://slsa.dev/spec/v0.1/levels) specification. The attested provenance may be verified using the cosign tool.
-
-Verify the provenance of the docker image. Replace `<release_tag>` with an [available release tag](https://github.com/peak-scale/observability-tenancy/pkgs/container/cortex-proxy). The value `release_tag` is a release but without the prefix `v` (eg. `0.1.0-alpha.3`)
-
-```bash
-cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp="https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@refs/tags/*" \
-  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  ghcr.io/peak-scale/observability-tenancy:<release_tag> | jq .payload -r | base64 --decode | jq
+```sh
+gh attestation verify "oci://ghcr.io/projectcapsule/observability-tenancy/otlp-proxy@$IMAGE_DIGEST" \
+  --repo projectcapsule/observability-tenancy \
+  --signer-workflow projectcapsule/github-actions/.github/workflows/release-ko.yml \
+  --signer-digest "$BUILDER_COMMIT" \
+  --source-digest "$SOURCE_COMMIT" \
+  --deny-self-hosted-runners
 ```
 
-Verify the provenance of the helm image. Replace `<release_tag>` with an [available release tag](https://github.com/peak-scale/observability-tenancy/pkgs/container/charts%cortex-proxy). The value `release_tag` is a release but without the prefix `v` (eg. `0.1.0-alpha.3`)
+For its Helm chart:
 
-```bash
-VERSION=<release_tag> cosign verify-attestation --type slsaprovenance \
-  --certificate-identity-regexp="https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@refs/tags/*" \
-  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
-  "ghcr.io/projectcapsule/charts/cortex-proxy:${VERSION}" | jq .payload -r | base64 --decode | jq
+```sh
+gh attestation verify "oci://ghcr.io/projectcapsule/charts/otlp-proxy@$CHART_DIGEST" \
+  --repo projectcapsule/observability-tenancy \
+  --signer-workflow projectcapsule/github-actions/.github/workflows/release-helm.yml \
+  --signer-digest "$BUILDER_COMMIT" \
+  --source-digest "$SOURCE_COMMIT" \
+  --deny-self-hosted-runners
 ```
 
-## Software Bill of Materials (SBOM)
+Replace the component path for another image/chart. These checks require the
+approved builder identity, revision, and source commit. Use verification JSON to
+also enforce the expected build type and external parameters when applying a
+stricter deployment policy. Verification of a signature alone does not enforce
+these builder requirements.
 
-An SBOM (Software Bill of Materials) in CycloneDX JSON format is published for each release, including pre-releases.
+## Verify image and chart signatures
 
-To inspect the SBOM of the docker image, run the following command. Replace `<release_tag>` with an [available release tag](https://github.com/peak-scale/observability-tenancy/pkgs/container/cortex-proxy):
+The builders also sign immutable registry references using keyless Cosign. For
+an image:
 
-    COSIGN_REPOSITORY=ghcr.io/peak-scale/observability-tenancy cosign download sbom ghcr.io/peak-scale/observability-tenancy:<release_tag>
+```sh
+cosign verify "ghcr.io/projectcapsule/observability-tenancy/otlp-proxy@$IMAGE_DIGEST" \
+  --certificate-identity "https://github.com/projectcapsule/github-actions/.github/workflows/release-ko.yml@$BUILDER_COMMIT" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  -a repo=projectcapsule/observability-tenancy -a "ref=$SOURCE_COMMIT"
+```
 
-To inspect the SBOM of the helm image, run the following command. Replace `<release_tag>` with an [available release tag](https://github.com/peak-scale/observability-tenancy/pkgs/container/charts%2Fcortex-proxy):
+For a chart, use its chart reference/digest and `release-helm.yml` in the
+certificate identity. See [Cosign verification](https://docs.sigstore.dev/cosign/verifying/verify/).
 
-    COSIGN_REPOSITORY=ghcr.io/projectcapsule/charts/cortex-proxy cosign download sbom ghcr.io/projectcapsule/charts/cortex-proxy:<release_tag>
+## Native image SBOMs
+
+ko generates native SPDX JSON documents for the multi-platform image index and
+each platform image. CI retains the files as `sbom-<component>` workflow artifacts
+and attaches them at `sha256-<image-digest>.sbom` tags in the image repository.
+For example, with `crane` and `jq` installed:
+
+```sh
+IMAGE_NAME=ghcr.io/projectcapsule/observability-tenancy/otlp-proxy
+SBOM_TAG="$IMAGE_NAME:sha256-${IMAGE_DIGEST#sha256:}.sbom"
+SBOM_LAYER=$(crane manifest "$SBOM_TAG" | jq -er '.layers[0].digest')
+crane blob "$IMAGE_NAME@$SBOM_LAYER" | jq
+```
+
+The index SBOM identifies the per-platform images. Their SBOMs use the same tag
+format with the corresponding platform image digest.
+
+## Earlier releases
+
+Existing SLSA generator provenance remains valid. Releases predating the new
+builders retain their original signing identity, provenance format, and SBOM
+format, and may use the former `peak-scale` namespace. Consult `SECURITY.md` at
+that release tag for its verification commands; new GitHub attestations use
+`gh attestation verify`.

@@ -1,0 +1,87 @@
+version: '3'
+tasks:
+  ko:
+    desc: Install ko v0.19.1 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/ko" && go version -m "{{.LOCALBIN}}/ko" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v0.19.1'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/google/ko@v0.19.1
+  kind:
+    desc: Install kind v0.33.0 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/kind" && go version -m "{{.LOCALBIN}}/kind" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v0.33.0'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install sigs.k8s.io/kind@v0.33.0
+  ginkgo:
+    desc: Install ginkgo v2.34.0 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/ginkgo" && go version -m "{{.LOCALBIN}}/ginkgo" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v2.34.0'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/onsi/ginkgo/v2/ginkgo@v2.34.0
+  ct:
+    desc: Install ct v3.15.0 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/ct" && go version -m "{{.LOCALBIN}}/ct" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v3.15.0'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/helm/chart-testing/v3/ct@v3.15.0
+  helm-docs:
+    desc: Install helm-docs v1.14.2 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/helm-docs" && go version -m "{{.LOCALBIN}}/helm-docs" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v1.14.2'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
+  nwa:
+    desc: Install nwa v0.8.1 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/nwa" && go version -m "{{.LOCALBIN}}/nwa" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v0.8.1'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/B1NARY-GR0UP/nwa@v0.8.1
+  golangci-lint:
+    desc: Install golangci-lint v2.15.0 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/golangci-lint" && go version -m "{{.LOCALBIN}}/golangci-lint" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v2.15.0'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+  actionlint:
+    desc: Install actionlint v1.7.7 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/actionlint" && go version -m "{{.LOCALBIN}}/actionlint" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v1.7.7'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+  hugo:
+    desc: Install hugo v0.166.0 under bin/ when needed.
+    run: once
+    status:
+      - 'test -x "{{.LOCALBIN}}/hugo" && go version -m "{{.LOCALBIN}}/hugo" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v0.166.0'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install -tags extended github.com/gohugoio/hugo@v0.166.0
+  docker:
+    desc: Check that Docker is available.
+    cmds:
+      - docker info >/dev/null
+  helm-schema:
+    desc: Install the pinned Helm schema plugin (Helm 3 and 4).
+    cmds:
+      - |
+        if helm plugin list | awk '$1 == "schema" {print $2}' | grep -Fxq 2.6.1; then exit 0; fi
+        if helm plugin list | awk 'NR > 1 {print $1}' | grep -Fxq schema; then helm plugin uninstall schema; fi
+        flags=()
+        if helm version --short | grep -q '^v4[.]'; then flags+=(--verify=false); fi
+        helm plugin install https://github.com/losisin/helm-values-schema-json.git --version v2.6.1 "${flags[@]}"

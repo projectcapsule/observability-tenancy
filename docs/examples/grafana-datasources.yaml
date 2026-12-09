@@ -1,0 +1,43 @@
+# Grafana datasource provisioning, not a Kubernetes manifest.
+# Org ID 2 must already exist. Replace it and storage scope team-a together.
+apiVersion: 1
+datasources:
+  - name: Metrics
+    uid: metrics
+    orgId: 2
+    type: prometheus
+    access: proxy
+    isDefault: true
+    url: http://mimir-read-proxy.monitoring.svc:8080/prometheus
+    jsonData:
+      prometheusType: Mimir
+      manageAlerts: true
+      oauthPassThru: true
+      httpHeaderName1: X-Scope-OrgID
+    secureJsonData:
+      httpHeaderValue1: team-a
+  - name: Logs
+    uid: logs
+    orgId: 2
+    type: loki
+    access: proxy
+    url: http://loki-read-proxy.monitoring.svc:8080
+    jsonData:
+      manageAlerts: false
+      oauthPassThru: true
+      httpHeaderName1: X-Scope-OrgID
+    secureJsonData:
+      httpHeaderValue1: team-a
+  - name: Alertmanager
+    uid: alertmanager
+    orgId: 2
+    type: alertmanager
+    access: proxy
+    url: http://mimir-read-proxy.monitoring.svc:8080/alertmanager
+    jsonData:
+      implementation: mimir
+      handleGrafanaManagedAlerts: false
+      oauthPassThru: true
+      httpHeaderName1: X-Scope-OrgID
+    secureJsonData:
+      httpHeaderValue1: team-a

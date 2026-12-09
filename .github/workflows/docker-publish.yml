@@ -8,103 +8,27 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  publish-images-cortex:
-    runs-on: ubuntu-latest
+  release:
+    name: Release ${{ matrix.component }}
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - cortex-proxy
+          - loki-proxy
+          - read-proxy
+          - grafana-org-sync
+          - cortex-rule-distributor
+          - otlp-proxy
     permissions:
+      contents: read
       packages: write
       id-token: write
-    outputs:
-      container-digest: ${{ steps.publish.outputs.digest }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: "Extract Version"
-        id: extract_version
-        run: |
-          GIT_TAG=${GITHUB_REF##*/}
-          VERSION=${GIT_TAG##v}
-          echo "Extracted version: $VERSION"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      - name: Publish with KO
-        id: publish
-        uses: peak-scale/github-actions/make-ko-publish@a441cca016861c546ab7e065277e40ce41a3eb84 # v0.2.0
-        with:
-          makefile-target: ko-publish-cortex
-          registry: ghcr.io
-          registry-username: ${{ github.actor }}
-          registry-password: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository_owner }}
-          version: ${{ steps.extract_version.outputs.version }}
-          sign-image: true
-          sbom-name: cortex-proxy
-          sbom-repository: ghcr.io/${{ github.repository_owner }}/observability-tenancy/cortex-proxy
-          signature-repository: ghcr.io/${{ github.repository_owner }}/observability-tenancy/cortex-proxy
-          main-path: ./cmd/cortex-proxy/
-        env:
-          REPOSITORY: ${{ github.repository }}
-  generate-provenance-cortex:
-    needs: publish-images-cortex
-    permissions:
-      id-token: write   # To sign the provenance.
-      packages: write   # To upload assets to release.
-      actions: read     # To read the workflow path.
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
+      attestations: write
+    uses: projectcapsule/github-actions/.github/workflows/release-ko.yml@5c91d9af3caab280f9281d3d7143eed32594c59d
     with:
-      image: ghcr.io/${{ github.repository_owner }}/observability-tenancy/cortex-proxy
-      digest: "${{ needs.publish-images-cortex.outputs.container-digest }}"
-      registry-username: ${{ github.actor }}
-    secrets:
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
-
-
-  publish-images-loki:
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-      id-token: write
-    outputs:
-      container-digest: ${{ steps.publish.outputs.digest }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: "Extract Version"
-        id: extract_version
-        run: |
-          GIT_TAG=${GITHUB_REF##*/}
-          VERSION=${GIT_TAG##v}
-          echo "Extracted version: $VERSION"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-      - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      - name: Publish with KO
-        id: publish
-        uses: peak-scale/github-actions/make-ko-publish@a441cca016861c546ab7e065277e40ce41a3eb84 # v0.2.0
-        with:
-          makefile-target: ko-publish-loki
-          registry: ghcr.io
-          registry-username: ${{ github.actor }}
-          registry-password: ${{ secrets.GITHUB_TOKEN }}
-          repository: ${{ github.repository_owner }}
-          version: ${{ steps.extract_version.outputs.version }}
-          sign-image: true
-          sbom-name: loki-proxy
-          sbom-repository: ghcr.io/${{ github.repository_owner }}/observability-tenancy/loki-proxy
-          signature-repository: ghcr.io/${{ github.repository_owner }}/observability-tenancy/loki-proxy
-          main-path: ./cmd/loki-proxy/
-        env:
-          REPOSITORY: ${{ github.repository }}
-  generate-provenance-loki:
-    needs: publish-images-loki
-    permissions:
-      id-token: write   # To sign the provenance.
-      packages: write   # To upload assets to release.
-      actions: read     # To read the workflow path.
-    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
-    with:
-      image: ghcr.io/${{ github.repository_owner }}/observability-tenancy/loki-proxy
-      digest: "${{ needs.publish-images-loki.outputs.container-digest }}"
-      registry-username: ${{ github.actor }}
-    secrets:
-      registry-password: ${{ secrets.GITHUB_TOKEN }}
+      component: ${{ matrix.component }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.component }}
+      taskfile-target: image:export
+      platforms: linux/amd64,linux/arm64
+      sign-image: true

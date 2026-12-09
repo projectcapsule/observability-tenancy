@@ -1,0 +1,84 @@
+# tempo-distributed chart 3.27.0 / Tempo 3.1.1. Adapt capacity and endpoints.
+multitenancyEnabled: true
+reportingEnabled: false
+traces:
+  otlp:
+    http:
+      enabled: true
+    grpc:
+      enabled: true
+defaults:
+  extraArgs: [-config.expand-env=true]
+  extraEnvFrom:
+    - secretRef:
+        name: tempo-object-store
+  extraVolumes:
+    - name: kafka-ca
+      secret:
+        secretName: tempo-kafka-ca
+  extraVolumeMounts:
+    - name: kafka-ca
+      mountPath: /etc/tempo/kafka-ca
+      readOnly: true
+ingest:
+  kafka:
+    address: observability-kafka-kafka-bootstrap.kafka.svc:9093
+    topic: tempo-traces
+    auto_create_topic_enabled: false
+    auto_create_topic_default_partitions: 3
+    sasl:
+      mechanism: SCRAM-SHA-512
+      existingSecret: tempo-kafka-auth
+      usernameKey: username
+      passwordKey: password
+    tls:
+      enabled: true
+      caPath: /etc/tempo/kafka-ca/ca.crt
+storage:
+  trace:
+    backend: s3
+    s3:
+      bucket: tempo
+      endpoint: s3.storage.example:443
+      access_key: ${S3_ACCESS_KEY_ID}
+      secret_key: ${S3_SECRET_ACCESS_KEY}
+      insecure: false
+distributor:
+  replicas: 2
+  # The chart reads affinity per component; defaults.affinity is not inherited.
+  # matchLabelKeys on pod affinity requires Kubernetes 1.33+ in this example.
+  affinity: &tempoAntiAffinity |
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          matchLabelKeys: [app.kubernetes.io/component]
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: tempo
+blockBuilder:
+  replicas: 3
+  affinity: *tempoAntiAffinity
+liveStore:
+  replicas: 3
+  affinity: *tempoAntiAffinity
+  persistence:
+    enabled: true
+    size: 20Gi
+querier:
+  replicas: 2
+  affinity: *tempoAntiAffinity
+queryFrontend:
+  replicas: 2
+  affinity: *tempoAntiAffinity
+backendScheduler:
+  affinity: *tempoAntiAffinity
+backendWorker:
+  replicas: 2
+  affinity: *tempoAntiAffinity
+  podDisruptionBudget:
+    enabled: true
+  maxUnavailable: 1
+metricsGenerator:
+  enabled: false
+gateway:
+  enabled: false

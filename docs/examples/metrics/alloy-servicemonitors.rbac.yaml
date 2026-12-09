@@ -1,0 +1,31 @@
+# Add to the platform Alloy collector from the logging example.
+# Repeat with the intended ServiceAccount and namespace for another collector.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alloy-servicemonitors
+  namespace: team-a-apps
+rules:
+  - apiGroups: [monitoring.coreos.com]
+    resources: [servicemonitors]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [services, endpoints, pods, secrets, configmaps]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alloy-servicemonitors
+  namespace: team-a-apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: alloy-servicemonitors
+subjects:
+  - kind: ServiceAccount
+    name: alloy-logging
+    namespace: monitoring

@@ -1,0 +1,3 @@
+# Sidecar mode installs support RBAC; real Grafana synchronization is exercised by the tenant e2e scenario.
+deployment:
+  enabled: false

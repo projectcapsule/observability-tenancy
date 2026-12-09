@@ -11,6 +11,13 @@ import (
 func LoggerMiddleware(log logr.Logger) func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 	return func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 		return func(ctx *fasthttp.RequestCtx) {
+			debug := log.V(5)
+			if !debug.Enabled() {
+				next(ctx)
+
+				return
+			}
+
 			start := time.Now()
 			method := string(ctx.Method())
 			url := string(ctx.RequestURI())
@@ -18,14 +25,14 @@ func LoggerMiddleware(log logr.Logger) func(next fasthttp.RequestHandler) fastht
 
 			// Log Headers
 			for k, kv := range ctx.Request.Header.AllInOrder() {
-				log.V(5).Info("request header", "key", string(k), "value", string(kv))
+				debug.Info("request header", "key", string(k), "value", string(kv))
 			}
 
 			// Call the next handler in the chain
 			next(ctx)
 
 			// Log after request is handled
-			log.V(5).Info("request",
+			debug.Info("request",
 				"method", method,
 				"url", url,
 				"remote", remote,

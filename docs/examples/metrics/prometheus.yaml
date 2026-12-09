@@ -1,0 +1,21 @@
+# Merge into the configuration of your Prometheus collector.
+scrape_configs:
+  - job_name: application-pods
+    honor_labels: false
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [team-a-apps]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        regex: "true"
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_port_name]
+        regex: metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+remote_write:
+  - url: http://cortex-proxy.monitoring.svc:8080/push

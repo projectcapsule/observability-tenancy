@@ -1,0 +1,60 @@
+# -- Two replicas share one Lease; only the elected leader reconciles rules.
+replicaCount: 2 # @schema minimum:1
+image:
+  registry: ghcr.io
+  repository: peak-scale/observability-tenancy/cortex-rule-distributor
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+rbac:
+  create: true
+ruler:
+  # -- Required trusted backend root URL, excluding the rule API path.
+  url: http://cortex-ruler.monitoring.svc.cluster.local:8080 # @schema minLength:1;pattern:^https?://
+  # -- Cortex default. Set /prometheus/config/v1/rules for Mimir.
+  apiPath: /api/v1/rules # @schema minLength:1;pattern:^/
+watch:
+  # -- Source namespace label selector. Empty selects all; admission controls destinations.
+  namespaceSelector: ""
+  standaloneOrgs: []
+workers: 4 # @schema minimum:1;maximum:32
+leaderElection:
+  # -- Defaults to the release fullname. Preserve the previous Lease name during migration.
+  leaseName: "" # @schema maxLength:63;pattern:^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+monitoring:
+  serviceMonitor:
+    enabled: false
+    additionalLabels: {}
+    interval: 30s
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+podAnnotations: {}
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+nodeSelector: {}
+tolerations: []
+affinity: {}
+extraEnv: []
+extraVolumes: []
+extraVolumeMounts: []

@@ -1,0 +1,120 @@
+# Requires namespace monitoring and the PrometheusRule CRD.
+# Load the exact local image on every eligible node before applying.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cortex-rule-distributor
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cortex-rule-distributor
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [monitoring.coreos.com]
+    resources: [prometheusrules]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cortex-rule-distributor
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cortex-rule-distributor
+subjects:
+  - kind: ServiceAccount
+    name: cortex-rule-distributor
+    namespace: monitoring
+---
+apiVersion: coordination.k8s.io/v1
+kind: Lease
+metadata:
+  name: cortex-rule-distributor
+  namespace: monitoring
+spec: {}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cortex-rule-distributor-lease
+  namespace: monitoring
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    resourceNames: [cortex-rule-distributor]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cortex-rule-distributor-lease
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cortex-rule-distributor-lease
+subjects:
+  - kind: ServiceAccount
+    name: cortex-rule-distributor
+    namespace: monitoring
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cortex-rule-distributor
+  namespace: monitoring
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cortex-rule-distributor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cortex-rule-distributor
+    spec:
+      serviceAccountName: cortex-rule-distributor
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cortex-rule-distributor
+          image: ko.local/observability-tenancy/cortex-rule-distributor:local
+          imagePullPolicy: Never
+          args:
+            - --ruler-url=http://cortex-ruler.monitoring.svc:8080
+            - --ruler-api-path=/api/v1/rules
+            - --lease-namespace=monitoring
+            - --lease-name=cortex-rule-distributor
+            - --namespace-selector=observability.addons.projectcapsule.dev/rules=enabled
+            - --standalone-orgs=platform
+            - --workers=4
+          ports:
+            - name: metrics
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

@@ -1,0 +1,24 @@
+replicaCount: 2
+proxy:
+  upstreamURL: http://tempo-query-frontend.monitoring.svc:3200
+  watchNamespace: monitoring
+  namespaceSelector: observability.addons.projectcapsule.dev/authorization=true
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  authorizationVerb: query
+  maxTenants: 1
+  allowedMethods: [GET]
+  allowedPaths:
+    - /api/(v2/)?traces/[0-9a-fA-F]{16}([0-9a-fA-F]{16})?
+    - /api/search
+    - /api/(v2/)?search/tags
+    - /api/(v2/)?search/tag/[^/]+/values
+    - /api/metrics/(query|query_range|summary)
+    - /api/status/buildinfo
+    - /api/echo
+oidc:
+  issuerURL: https://idp.example/realms/example
+  audience: grafana
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"

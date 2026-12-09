@@ -1,0 +1,20 @@
+# Set image.tag (and registry/repository/pullPolicy for local images) at install.
+replicaCount: 2
+proxy:
+  upstreamURL: http://mimir-distributed-gateway.monitoring.svc
+  watchNamespace: monitoring
+  namespaceSelector: observability.addons.projectcapsule.dev/authorization=true
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+  allowedPaths:
+    - /prometheus/api/v1/(query|query_range|query_exemplars|labels|series|metadata|status/buildinfo|rules|alerts)
+    - /prometheus/api/v1/label/[^/]+/values
+oidc:
+  issuerURL: https://idp.example/realms/example
+  audience: grafana
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"
+args:
+  extraArgs:
+    - --enable-alerting-management=true

@@ -1,0 +1,8 @@
+# Chart installation smoke test uses an explicit JWKS URL: no discovery is needed.
+# No routes or grants are enabled. Real authorization is exercised by e2e/readproxy.
+proxy:
+  upstreamURL: http://query-frontend.invalid:8080
+oidc:
+  issuerURL: https://issuer.invalid
+  audience: read-proxy-chart-test
+  jwksURL: https://issuer.invalid/keys

@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "helm.fullname" . }}
+  labels:
+    {{- include "helm.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "helm.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "helm.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "helm.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: read-proxy
+          image: "{{ .Values.image.registry | trimSuffix "/" }}/{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          args:
+            - {{ printf "--upstream-url=%s" .Values.proxy.upstreamURL | quote }}
+            - {{ printf "--tenant-header=%s" .Values.proxy.tenantHeader | quote }}
+            - {{ printf "--tenant-separator=%s" .Values.proxy.tenantSeparator | quote }}
+            - {{ printf "--rolebinding-selector=%s" .Values.proxy.roleBindingSelector | quote }}
+            - {{ printf "--namespace-selector=%s" .Values.proxy.namespaceSelector | quote }}
+            - {{ printf "--watch-namespace=%s" .Values.proxy.watchNamespace | quote }}
+            - {{ printf "--authorization-api-group=%s" .Values.proxy.authorizationAPIGroup | quote }}
+            - {{ printf "--authorization-resource=%s" .Values.proxy.authorizationResource | quote }}
+            - {{ printf "--authorization-verb=%s" .Values.proxy.authorizationVerb | quote }}
+            - {{ printf "--allowed-methods=%s" (join "," .Values.proxy.allowedMethods) | quote }}
+            {{- range .Values.proxy.allowedPaths }}
+            - {{ printf "--allowed-path=%s" . | quote }}
+            {{- end }}
+            {{- range .Values.proxy.publicPaths }}
+            - {{ printf "--public-path=%s" . | quote }}
+            {{- end }}
+            - {{ printf "--max-tenants=%d" (.Values.proxy.maxTenants | int64) | quote }}
+            - {{ printf "--max-header-bytes=%d" (.Values.proxy.maxHeaderBytes | int64) | quote }}
+            - {{ printf "--max-body-bytes=%d" (.Values.proxy.maxBodyBytes | int64) | quote }}
+            - {{ printf "--request-timeout=%s" .Values.proxy.requestTimeout | quote }}
+            - --forward-authorization={{ .Values.proxy.forwardAuthorization }}
+            - {{ printf "--oidc-issuer-url=%s" .Values.oidc.issuerURL | quote }}
+            - {{ printf "--oidc-audience=%s" .Values.oidc.audience | quote }}
+            - {{ printf "--oidc-jwks-url=%s" .Values.oidc.jwksURL | quote }}
+            - {{ printf "--oidc-username-claim=%s" .Values.oidc.usernameClaim | quote }}
+            - {{ printf "--oidc-groups-claim=%s" .Values.oidc.groupsClaim | quote }}
+            - {{ printf "--oidc-username-prefix=%s" .Values.oidc.usernamePrefix | quote }}
+            - {{ printf "--oidc-groups-prefix=%s" .Values.oidc.groupsPrefix | quote }}
+            - --oidc-allow-insecure-issuer={{ .Values.oidc.allowInsecureIssuer }}
+            {{- if not .Values.monitoring.enabled }}
+            - --metrics-bind-address=0
+            {{- end }}
+            {{- with .Values.args.extraArgs }}
+              {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: healthz
+              containerPort: 10080
+            {{- if .Values.monitoring.enabled }}
+            - name: metrics
+              containerPort: 8081
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: healthz
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: healthz
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- with .Values.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,23 @@
+# cortex-rule-distributor
+
+Distribute Kubernetes PrometheusRules to Cortex or Mimir tenants.
+
+The chart installs one shared controller with leader election, a pre-created
+Lease, read-only discovery RBAC, a health/metrics Service and an optional
+ServiceMonitor. It requires the PrometheusRule CRD and an API-enabled Ruler with
+writable rule storage. It does not install either backend or tenant admission policy.
+
+Cortex uses `ruler.apiPath=/api/v1/rules` by default. For Mimir set
+`ruler.apiPath=/prometheus/config/v1/rules` and the corresponding `ruler.url`.
+
+Org destinations use `observe.addons.projectcapsule.dev/org` on Namespaces and
+PrometheusRules. An annotation can contain comma-separated orgs; a same-key label
+provides one fallback destination only when the annotation is absent. Rule scope
+and source-namespace selection remain labels. See the
+[metadata contract](../../docs/content/docs/guides/namespace-association.md).
+
+Read the [installation and architecture chapters](../../docs/content/docs/alerting/cortex-rule-distributor/_index.md).
+Images and OCI chart packages must be built/published from this checkout before
+using the new name with a released tag.
+
+{{ template "chart.valuesSection" . }}

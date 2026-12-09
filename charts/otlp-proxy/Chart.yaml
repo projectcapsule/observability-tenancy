@@ -1,0 +1,14 @@
+apiVersion: v2
+name: otlp-proxy
+description: ServiceAccount-authenticated OTLP HTTP and gRPC tenancy gateway
+version: 0.0.0
+appVersion: v0.0.0
+type: application
+home: https://github.com/peak-scale/observability-tenancy
+sources:
+  - https://github.com/peak-scale/observability-tenancy
+keywords:
+  - observability
+  - multi-tenancy
+  - opentelemetry
+  - authorization

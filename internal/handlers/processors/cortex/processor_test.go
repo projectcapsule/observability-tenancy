@@ -86,20 +86,14 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 		store = stores.NewNamespaceStore() // or a suitable mock
 		store.Update(&corev1.Namespace{
 			ObjectMeta: metav1.ObjectMeta{
-				Name: "solar",
-				Annotations: map[string]string{
-					meta.AnnotationOrganisationName: "solar-org",
-				},
+				Name: "solar", Labels: map[string]string{meta.LabelOrg: "solar-org"},
 			},
 		}, cfg.Tenant)
 
 		// Add another namespace with a different organisation.
 		store.Update(&corev1.Namespace{
 			ObjectMeta: metav1.ObjectMeta{
-				Name: "green",
-				Annotations: map[string]string{
-					meta.AnnotationOrganisationName: "green-org",
-				},
+				Name: "green", Labels: map[string]string{meta.LabelOrg: "green-org"},
 			},
 		}, cfg.Tenant)
 
@@ -219,14 +213,13 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 			var received receivedRequest
 
 			Eventually(func() bool {
-				receivedMu.Lock()
-				if len(receivedReqs) == 0 {
+				requests := snapshotRequests()
+				if len(requests) == 0 {
 					return false
 				}
-				received = receivedReqs[0]
+				received = requests[0]
 				return true
 			}, 5*time.Second, 200*time.Millisecond).Should(BeTrue())
-			receivedMu.Unlock()
 
 			Expect(received.Header).To(HaveKeyWithValue(http.CanonicalHeaderKey("X-Scope-OrgID"), []string{"test-default"}))
 			Expect(received.Header).To(HaveKeyWithValue(http.CanonicalHeaderKey("X-Prometheus-Remote-Write-Version"), []string{"0.1.0"}))
@@ -275,10 +268,11 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 			// Wait until the fake target receives the forwarded request.
 			var received receivedRequest
 			Eventually(func() bool {
-				if len(receivedReqs) == 0 {
+				requests := snapshotRequests()
+				if len(requests) == 0 {
 					return false
 				}
-				received = receivedReqs[0]
+				received = requests[0]
 				return true
 			}, 5*time.Second, 200*time.Millisecond).Should(BeTrue())
 
@@ -328,10 +322,11 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 			// Wait until the fake target receives the forwarded request.
 			var received receivedRequest
 			Eventually(func() bool {
-				if len(receivedReqs) == 0 {
+				requests := snapshotRequests()
+				if len(requests) == 0 {
 					return false
 				}
-				received = receivedReqs[0]
+				received = requests[0]
 				return true
 			}, 5*time.Second, 200*time.Millisecond).Should(BeTrue())
 
@@ -381,10 +376,11 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 			// Wait until the fake target receives the forwarded request.
 			var received receivedRequest
 			Eventually(func() bool {
-				if len(receivedReqs) == 0 {
+				requests := snapshotRequests()
+				if len(requests) == 0 {
 					return false
 				}
-				received = receivedReqs[0]
+				received = requests[0]
 				return true
 			}, 5*time.Second, 200*time.Millisecond).Should(BeTrue())
 
@@ -434,10 +430,11 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 			// Wait until the fake target receives the forwarded request.
 			var received receivedRequest
 			Eventually(func() bool {
-				if len(receivedReqs) == 0 {
+				requests := snapshotRequests()
+				if len(requests) == 0 {
 					return false
 				}
-				received = receivedReqs[0]
+				received = requests[0]
 				return true
 			}, 5*time.Second, 200*time.Millisecond).Should(BeTrue())
 

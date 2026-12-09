@@ -1,24 +1,36 @@
-# Capsule ❤️ Cortex
+# loki-proxy
 
-![Logo](https://github.com/projectcapsule/cortex-proxy/blob/main/docs/images/logo.png)
+Route Snappy-compressed Loki protobuf log batches to storage orgs using Kubernetes Namespace metadata.
+
+Org routing supports the Namespace annotation
+`observe.addons.projectcapsule.dev/org`, with a same-key single-org label fallback
+when the annotation is absent. Ingestion requires one resolved org; conflicting
+label/annotation values and multi-org annotations are rejected. Namespace/account
+selectors remain labels under `observability.addons.projectcapsule.dev/`.
 
 ## Installation
 
-1. Install Helm Chart:
+From the repository root, adapt the example backend and namespace selector,
+then install the local chart with an image tag built/published from this checkout:
 
-        $ helm install cortex-tenant oci://ghcr.io/projectcapsule/charts/cortex-proxy  -n monitioring-system
+```sh
+helm upgrade --install loki-proxy ./charts/loki-proxy \
+  --namespace monitoring --create-namespace \
+  --values docs/examples/logging/proxy.values.yaml \
+  --set-string image.tag="${PROXY_IMAGE_TAG:?set a built image tag}"
+```
 
-3. Show the status:
+The example serves a platform-owned collector and has ServiceAccount
+write authentication disabled. Restrict access to that trusted collector path.
+For tenant-managed writers, enable `config.serviceAccountAuth.enabled` and
+configure the namespace/account selectors and audience described in the guides.
+The chart does not install the storage backend or protect namespace metadata
+through admission policy.
 
-        $ helm status cortex-tenant -n monitioring-system
-
-4. Upgrade the Chart
-
-        $ helm upgrade cortex-tenant oci://ghcr.io/projectcapsule/charts/cortex-proxy --version 0.4.7
-
-5. Uninstall the Chart
-
-        $ helm uninstall cortex-tenant -n monitioring-system
+- [Installation](../../docs/content/docs/logging/loki-proxy/installation.md)
+- [Architecture](../../docs/content/docs/logging/loki-proxy/architecture.md)
+- [Usage](../../docs/content/docs/logging/loki-proxy/usage.md)
+- [Shared org metadata and compatibility](../../docs/content/docs/guides/namespace-association.md)
 
 ## Values
 

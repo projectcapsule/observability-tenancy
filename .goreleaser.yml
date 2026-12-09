@@ -21,6 +21,58 @@ builds:
     flags:
       - -trimpath
     mod_timestamp: '{{ .CommitTimestamp }}'
+  - id: read-proxy
+    main: ./cmd/read-proxy
+    binary: "read-proxy-{{ .Os }}-{{ .Arch }}"
+    env:
+      - CGO_ENABLED=0
+    goarch:
+      - amd64
+      - arm64
+    goos:
+      - linux
+    flags:
+      - -trimpath
+    mod_timestamp: '{{ .CommitTimestamp }}'
+  - id: otlp-proxy
+    main: ./cmd/otlp-proxy
+    binary: "otlp-proxy-{{ .Os }}-{{ .Arch }}"
+    env:
+      - CGO_ENABLED=0
+    goarch:
+      - amd64
+      - arm64
+    goos:
+      - linux
+    flags:
+      - -trimpath
+    mod_timestamp: '{{ .CommitTimestamp }}'
+  - id: grafana-org-sync
+    main: ./cmd/grafana-org-sync
+    binary: "grafana-org-sync-{{ .Os }}-{{ .Arch }}"
+    env:
+      - CGO_ENABLED=0
+    goarch:
+      - amd64
+      - arm64
+    goos:
+      - linux
+    flags:
+      - -trimpath
+    mod_timestamp: '{{ .CommitTimestamp }}'
+  - id: cortex-rule-distributor
+    main: ./cmd/cortex-rule-distributor
+    binary: "cortex-rule-distributor-{{ .Os }}-{{ .Arch }}"
+    env:
+      - CGO_ENABLED=0
+    goarch:
+      - amd64
+      - arm64
+    goos:
+      - linux
+    flags:
+      - -trimpath
+    mod_timestamp: '{{ .CommitTimestamp }}'
   - id: cortex-proxy
     main: ./cmd/cortex-proxy/
     binary: "cortex-proxy-{{ .Os }}-{{ .Arch }}"

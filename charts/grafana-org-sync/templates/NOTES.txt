@@ -1,0 +1,10 @@
+{{- if not .Values.deployment.enabled }}
+Add this container to your Grafana Pod. Use ServiceAccount {{ include "helm.serviceAccountName" . }} in namespace {{ .Release.Namespace }}.
+Create the referenced Secrets before starting the Pod. Mount whole volumes, without subPath, to receive Secret updates.
+
+containers:
+  - {{ include "grafana-org-sync.container" . | nindent 4 | trim }}
+
+volumes:
+  {{- include "grafana-org-sync.volumes" . | nindent 2 }}
+{{- end }}

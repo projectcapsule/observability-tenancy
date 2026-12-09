@@ -1,0 +1,27 @@
+# otlp-proxy
+
+Authenticate Kubernetes ServiceAccounts and forward OTLP/HTTP and native OTLP/gRPC
+to explicitly configured backends. Every request uses TokenReview and live
+Namespace/ServiceAccount checks. The trusted namespace annotation
+`observe.addons.projectcapsule.dev/org` supplies the single storage org;
+caller headers, resource attributes and account labels cannot select another org.
+A same-key single-org Namespace label is supported when the annotation is absent.
+A multi-org annotation or conflicting pair is rejected, with no label/default
+fallback. Namespace and ServiceAccount selectors continue to use labels.
+
+
+Configure at least one signal/transport upstream. Unconfigured signals and
+non-export APIs are unavailable. HTTP and gRPC have separate upstream URLs;
+the proxy does not convert either transport or signal format.
+
+The chart installs two stateless replicas, a dual-port Service, minimal Kubernetes
+API permissions, a disruption budget and optional ServiceMonitor. Backend
+NetworkPolicies must prevent direct tenant access. Install backends separately.
+
+Read [installation](../../docs/content/docs/tracing/otlp-proxy/installation.md),
+[architecture](../../docs/content/docs/tracing/otlp-proxy/architecture.md) and
+[usage](../../docs/content/docs/tracing/otlp-proxy/usage.md) for sender token mounts,
+Alloy examples, TLS, resource limits and acceptance checks. Build/publish the image
+and OCI chart from this checkout before using a new release tag.
+
+{{ template "chart.valuesSection" . }}

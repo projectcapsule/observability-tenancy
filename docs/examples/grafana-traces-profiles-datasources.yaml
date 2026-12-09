@@ -1,0 +1,26 @@
+# Merge into Grafana provisioning. Replace orgId 2 and storage org team-a together.
+apiVersion: 1
+datasources:
+  - name: Traces
+    uid: traces
+    orgId: 2
+    type: tempo
+    access: proxy
+    url: http://tempo-read-proxy.monitoring.svc:8080
+    jsonData:
+      httpMethod: GET
+      oauthPassThru: true
+      httpHeaderName1: X-Scope-OrgID
+    secureJsonData:
+      httpHeaderValue1: team-a
+  - name: Profiles
+    uid: profiles
+    orgId: 2
+    type: grafana-pyroscope-datasource
+    access: proxy
+    url: http://pyroscope-read-proxy.monitoring.svc:8080
+    jsonData:
+      oauthPassThru: true
+      httpHeaderName1: X-Scope-OrgID
+    secureJsonData:
+      httpHeaderValue1: team-a

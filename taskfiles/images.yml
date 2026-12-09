@@ -1,0 +1,157 @@
+version: '3'
+vars:
+  GOARCH:
+    sh: go env GOHOSTARCH
+  IMAGE_PLATFORM: '{{.IMAGE_PLATFORM | default (printf "linux/%s" .GOARCH)}}'
+  PLATFORMS: '{{.PLATFORMS | default "linux/amd64,linux/arm64"}}'
+  KO_TAGS: '{{.KO_TAGS | default .VERSION}}'
+  SBOM_DIR: '{{.SBOM_DIR | default ""}}'
+  LD_FLAGS: '-X main.Version={{.VERSION}} -X main.GitCommit={{.GIT_COMMIT}} -X main.GitTag={{.VERSION}} -X main.GitTreeState={{.GIT_TREE_STATE}} -X main.BuildDate={{.BUILD_DATE}} -X main.GitRepo={{.GIT_REPO}}'
+tasks:
+  build:
+    desc: Build all six images into the local Docker store without publishing.
+    cmds:
+      - for: {var: COMPONENTS}
+        task: build:one
+        vars: {COMPONENT: '{{.ITEM}}'}
+  push:
+    desc: Publish all six multi-platform images after registry login.
+    cmds:
+      - for: {var: COMPONENTS}
+        task: push:one
+        vars: {COMPONENT: '{{.ITEM}}'}
+  export:
+    desc: Export one multi-platform image and native SBOMs without publishing.
+    deps: [':tools:ko']
+    requires:
+      vars:
+        - {name: COMPONENT, enum: [cortex-proxy, loki-proxy, read-proxy, grafana-org-sync, cortex-rule-distributor, otlp-proxy]}
+    vars:
+      EXPORT_DIR: '{{.EXPORT_DIR | default (printf "%s/dist/images/%s" .ROOT_DIR .COMPONENT)}}'
+    env:
+      COMPONENT: '{{.COMPONENT}}'
+      KO_DOCKER_REPO: '{{.KO_DOCKER_REPO | default (printf "%s/%s/%s" .REGISTRY .REPOSITORY .COMPONENT)}}'
+      EXPORT_DIR: '{{.EXPORT_DIR}}'
+      KO_TAGS: '{{.KO_TAGS}}'
+      PLATFORMS: '{{.PLATFORMS}}'
+      LD_FLAGS: '{{.LD_FLAGS}}'
+    cmds:
+      - |
+        if [[ -e "$EXPORT_DIR/image" || -e "$EXPORT_DIR/sbom" ]]; then
+          echo 'Use a fresh EXPORT_DIR for each image export.' >&2
+          exit 1
+        fi
+        mkdir -p "$EXPORT_DIR/sbom" .task
+        # ko interprets the layout path as a repository name when returning it.
+        # A relative lowercase staging path also works in macOS paths with spaces.
+        staging=".task/ko-export-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        mkdir "$staging"
+        trap 'rm -rf -- "$staging"' EXIT
+        "{{.LOCALBIN}}/ko" build "./cmd/$COMPONENT/" --bare --tags="$KO_TAGS" --push=false --platform="$PLATFORMS" --ldflags "$LD_FLAGS" --oci-layout-path="$staging/image" --sbom-dir="$EXPORT_DIR/sbom"
+        mv -- "$staging/image" "$EXPORT_DIR/image"
+  login:
+    desc: Authenticate ko using REGISTRY_USERNAME and REGISTRY_PASSWORD.
+    deps: [':tools:ko']
+    env: {REGISTRY: '{{.REGISTRY}}'}
+    cmds:
+      - printf '%s' "${REGISTRY_PASSWORD:?Set REGISTRY_PASSWORD}" | "{{.LOCALBIN}}/ko" login "$REGISTRY" --username "${REGISTRY_USERNAME:?Set REGISTRY_USERNAME}" --password-stdin
+  build:one:
+    internal: true
+    deps: [':tools:ko']
+    requires:
+      vars:
+        - {name: COMPONENT, enum: [cortex-proxy, loki-proxy, read-proxy, grafana-org-sync, cortex-rule-distributor, otlp-proxy]}
+    env:
+      KO_DOCKER_REPO: '{{.REGISTRY}}/{{.REPOSITORY}}/{{.COMPONENT}}'
+      KOCACHE: '{{.KOCACHE | default "/tmp/ko-cache"}}'
+      COMPONENT: '{{.COMPONENT}}'
+      KO_TAGS: '{{.KO_TAGS}}'
+      IMAGE_PLATFORM: '{{.IMAGE_PLATFORM}}'
+      PLATFORMS: '{{.PLATFORMS}}'
+      SBOM_DIR: '{{.SBOM_DIR}}'
+      LD_FLAGS: '{{.LD_FLAGS}}'
+    cmds:
+      - |
+        "{{.LOCALBIN}}/ko" build "./cmd/$COMPONENT/" --bare --tags="$KO_TAGS" --push=false --local --platform="$IMAGE_PLATFORM" --ldflags "$LD_FLAGS"
+
+  push:one:
+    internal: true
+    deps: [':tools:ko']
+    requires:
+      vars:
+        - {name: COMPONENT, enum: [cortex-proxy, loki-proxy, read-proxy, grafana-org-sync, cortex-rule-distributor, otlp-proxy]}
+    env:
+      KO_DOCKER_REPO: '{{.REGISTRY}}/{{.REPOSITORY}}/{{.COMPONENT}}'
+      KOCACHE: '{{.KOCACHE | default "/tmp/ko-cache"}}'
+      COMPONENT: '{{.COMPONENT}}'
+      KO_TAGS: '{{.KO_TAGS}}'
+      IMAGE_PLATFORM: '{{.IMAGE_PLATFORM}}'
+      PLATFORMS: '{{.PLATFORMS}}'
+      SBOM_DIR: '{{.SBOM_DIR}}'
+      LD_FLAGS: '{{.LD_FLAGS}}'
+    cmds:
+      - |
+        flags=(--bare --tags="$KO_TAGS" --push=true --platform="$PLATFORMS" --ldflags "$LD_FLAGS")
+        if [[ -n "$SBOM_DIR" ]]; then flags+=(--sbom-dir="$SBOM_DIR"); fi
+        "{{.LOCALBIN}}/ko" build "./cmd/$COMPONENT/" "${flags[@]}"
+
+  build:cortex-proxy:
+    desc: Build the cortex-proxy image.
+    cmds:
+      - task: build:one
+        vars: {COMPONENT: cortex-proxy}
+  push:cortex-proxy:
+    desc: Push the cortex-proxy image.
+    cmds:
+      - task: push:one
+        vars: {COMPONENT: cortex-proxy}
+  build:loki-proxy:
+    desc: Build the loki-proxy image.
+    cmds:
+      - task: build:one
+        vars: {COMPONENT: loki-proxy}
+  push:loki-proxy:
+    desc: Push the loki-proxy image.
+    cmds:
+      - task: push:one
+        vars: {COMPONENT: loki-proxy}
+  build:read-proxy:
+    desc: Build the read-proxy image.
+    cmds:
+      - task: build:one
+        vars: {COMPONENT: read-proxy}
+  push:read-proxy:
+    desc: Push the read-proxy image.
+    cmds:
+      - task: push:one
+        vars: {COMPONENT: read-proxy}
+  build:grafana-org-sync:
+    desc: Build the grafana-org-sync image.
+    cmds:
+      - task: build:one
+        vars: {COMPONENT: grafana-org-sync}
+  push:grafana-org-sync:
+    desc: Push the grafana-org-sync image.
+    cmds:
+      - task: push:one
+        vars: {COMPONENT: grafana-org-sync}
+  build:cortex-rule-distributor:
+    desc: Build the cortex-rule-distributor image.
+    cmds:
+      - task: build:one
+        vars: {COMPONENT: cortex-rule-distributor}
+  push:cortex-rule-distributor:
+    desc: Push the cortex-rule-distributor image.
+    cmds:
+      - task: push:one
+        vars: {COMPONENT: cortex-rule-distributor}
+  build:otlp-proxy:
+    desc: Build the otlp-proxy image.
+    cmds:
+      - task: build:one
+        vars: {COMPONENT: otlp-proxy}
+  push:otlp-proxy:
+    desc: Push the otlp-proxy image.
+    cmds:
+      - task: push:one
+        vars: {COMPONENT: otlp-proxy}

@@ -1,0 +1,26 @@
+# Default mode installs support RBAC and renders sidecar instructions in NOTES.
+deployment:
+  enabled: false
+serviceAccount:
+  create: false
+  name: grafana
+grafana:
+  url: http://127.0.0.1:3000
+  credentialsSecret: grafana-org-sync-credentials
+providerConfig:
+  kind: Secret
+  name: grafana-org-sync-provider
+  key: provider.yaml
+watch:
+  namespace: monitoring
+  namespaceSelector: observability.addons.projectcapsule.dev/authorization=true
+  roleBindingSelector: observability.addons.projectcapsule.dev/access=shared
+identity:
+  usernameClaim: sub
+  groupsClaim: groups
+  usernamePrefix: "oidc:"
+  groupsPrefix: "oidc:"
+leaderElection:
+  enabled: true
+  namespace: monitoring
+  id: grafana-org-sync

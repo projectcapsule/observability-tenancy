@@ -1,0 +1,292 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "affinity": {
+            "type": "object"
+        },
+        "fullnameOverride": {
+            "type": "string"
+        },
+        "image": {
+            "type": "object",
+            "properties": {
+                "pullPolicy": {
+                    "type": "string"
+                },
+                "registry": {
+                    "type": "string"
+                },
+                "repository": {
+                    "type": "string"
+                },
+                "tag": {
+                    "type": "string"
+                }
+            }
+        },
+        "imagePullSecrets": {
+            "type": "array"
+        },
+        "monitoring": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "serviceMonitor": {
+                    "type": "object",
+                    "properties": {
+                        "additionalLabels": {
+                            "type": "object"
+                        },
+                        "enabled": {
+                            "type": "boolean"
+                        },
+                        "interval": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "nameOverride": {
+            "type": "string"
+        },
+        "nodeSelector": {
+            "type": "object"
+        },
+        "podAnnotations": {
+            "type": "object"
+        },
+        "podDisruptionBudget": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "minAvailable": {
+                    "type": "integer"
+                }
+            }
+        },
+        "podSecurityContext": {
+            "type": "object",
+            "properties": {
+                "fsGroup": {
+                    "type": "integer"
+                },
+                "runAsGroup": {
+                    "type": "integer"
+                },
+                "runAsNonRoot": {
+                    "type": "boolean"
+                },
+                "runAsUser": {
+                    "type": "integer"
+                },
+                "seccompProfile": {
+                    "type": "object",
+                    "properties": {
+                        "type": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "proxy": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "description": "Required audience of tenant ServiceAccount tokens; authentication cannot be disabled.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "maxBodyBytes": {
+                    "description": "Maximum wire body bytes, including compressed bodies and gRPC framing.",
+                    "type": "integer",
+                    "maximum": 1073741824,
+                    "minimum": 1
+                },
+                "maxConcurrentRequests": {
+                    "description": "Bounds active authentication, buffered requests and upstream requests per replica.",
+                    "type": "integer",
+                    "maximum": 1024,
+                    "minimum": 1
+                },
+                "namespaceSelector": {
+                    "description": "Kubernetes label selector for eligible sender namespaces. Empty selects all mapped namespaces.",
+                    "type": "string"
+                },
+                "requestTimeout": {
+                    "type": "string"
+                },
+                "serviceAccountSelector": {
+                    "description": "Required nonempty opt-in ServiceAccount label selector.",
+                    "type": "string",
+                    "minLength": 1
+                },
+                "shutdownTimeout": {
+                    "type": "string"
+                }
+            }
+        },
+        "rbac": {
+            "type": "object",
+            "properties": {
+                "create": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "replicaCount": {
+            "description": "Stateless gateway replicas; every replica authenticates requests independently.",
+            "type": "integer",
+            "minimum": 1
+        },
+        "resources": {
+            "type": "object",
+            "properties": {
+                "limits": {
+                    "type": "object",
+                    "properties": {
+                        "memory": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "requests": {
+                    "type": "object",
+                    "properties": {
+                        "cpu": {
+                            "type": "string"
+                        },
+                        "memory": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "securityContext": {
+            "type": "object",
+            "properties": {
+                "allowPrivilegeEscalation": {
+                    "type": "boolean"
+                },
+                "capabilities": {
+                    "type": "object",
+                    "properties": {
+                        "drop": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "readOnlyRootFilesystem": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "service": {
+            "type": "object",
+            "properties": {
+                "grpcPort": {
+                    "type": "integer",
+                    "maximum": 65535,
+                    "minimum": 1
+                },
+                "httpPort": {
+                    "type": "integer",
+                    "maximum": 65535,
+                    "minimum": 1
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "serviceAccount": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "type": "object"
+                },
+                "create": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "tls": {
+            "type": "object",
+            "properties": {
+                "secretName": {
+                    "description": "Optional inbound TLS Secret with tls.crt and tls.key. Mounts are read-only without subPath.",
+                    "type": "string"
+                }
+            }
+        },
+        "tolerations": {
+            "type": "array"
+        },
+        "topologySpreadConstraints": {
+            "type": "array"
+        },
+        "upstreams": {
+            "type": "object",
+            "properties": {
+                "caSecretName": {
+                    "description": "Optional Secret in the release namespace, with ca.crt for additional backend TLS trust.",
+                    "type": "string"
+                },
+                "logs": {
+                    "type": "object",
+                    "properties": {
+                        "grpcURL": {
+                            "type": "string",
+                            "pattern": "^$|^https?://"
+                        },
+                        "httpURL": {
+                            "type": "string",
+                            "pattern": "^$|^https?://"
+                        }
+                    }
+                },
+                "metrics": {
+                    "type": "object",
+                    "properties": {
+                        "grpcURL": {
+                            "type": "string",
+                            "pattern": "^$|^https?://"
+                        },
+                        "httpURL": {
+                            "type": "string",
+                            "pattern": "^$|^https?://"
+                        }
+                    }
+                },
+                "traces": {
+                    "type": "object",
+                    "properties": {
+                        "grpcURL": {
+                            "description": "Native OTLP/gRPC URL. Use http for h2c or https for verified TLS; no path prefix.",
+                            "type": "string",
+                            "pattern": "^$|^https?://"
+                        },
+                        "httpURL": {
+                            "description": "OTLP/HTTP root. Empty disables /v1/traces; path prefixes are preserved.",
+                            "type": "string",
+                            "pattern": "^$|^https?://"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

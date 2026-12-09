@@ -1,0 +1,29 @@
+# Optional OIDC-machine alternative. This is not the self-service SA-label model.
+# The trusted authorization namespace from authorization.yaml must exist first.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: team-a-traces-profiles-writer
+  namespace: monitoring
+rules:
+  - apiGroups: [observability.projectcapsule.dev]
+    resources: [organizations]
+    resourceNames: [team-a]
+    verbs: [write-traces, write-profiles]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: team-a-traces-profiles-writer
+  namespace: monitoring
+  labels:
+    observability.addons.projectcapsule.dev/access: shared
+subjects:
+  - kind: User
+    apiGroup: rbac.authorization.k8s.io
+    # Replace with oidc: plus the machine access token's exact sub claim.
+    name: oidc:collector-team-a
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: team-a-traces-profiles-writer

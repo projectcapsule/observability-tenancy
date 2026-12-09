@@ -1,0 +1,52 @@
+# pyroscope chart 2.4.3 / Pyroscope 2.4.3, v2 storage, distributed mode.
+architecture:
+  storage:
+    v1: false
+    v2: true
+  microservices:
+    enabled: true
+pyroscope:
+  disableSelfProfile: true
+  extraArgs:
+    log.level: info
+    config.expand-env: true
+  extraEnvFrom:
+    - secretRef:
+        name: pyroscope-object-store
+  structuredConfig:
+    multitenancy_enabled: true
+    storage:
+      backend: s3
+      s3:
+        bucket_name: pyroscope
+        endpoint: s3.storage.example:443
+        access_key_id: ${S3_ACCESS_KEY_ID}
+        secret_access_key: ${S3_SECRET_ACCESS_KEY}
+        insecure: false
+  components:
+    metastore:
+      replicaCount: 3
+      persistence:
+        enabled: true
+        size: 20Gi
+        storageClassName: ""
+    distributor:
+      replicaCount: 2
+    query-frontend:
+      replicaCount: 2
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/instance: pyroscope
+      matchLabelKeys: [app.kubernetes.io/component]
+alloy:
+  enabled: false
+agent:
+  enabled: false
+minio:
+  enabled: false
+ingress:
+  enabled: false

@@ -42,4 +42,3 @@ limits:
   accept_ha_samples: true
   max_label_names_per_series: 40
   compactor_blocks_retention_period: 90d
-

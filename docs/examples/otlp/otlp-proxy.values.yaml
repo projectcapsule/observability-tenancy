@@ -1,0 +1,15 @@
+replicaCount: 2
+proxy:
+  namespaceSelector: observability.addons.projectcapsule.dev/enabled=true
+  serviceAccountSelector: observability.addons.projectcapsule.dev/write=true
+  audience: observability-write
+upstreams:
+  traces:
+    httpURL: http://tempo-distributor.monitoring.svc:4318
+    grpcURL: http://tempo-distributor.monitoring.svc:4317
+# Enable with the Prometheus Operator CRD and your platform monitor selector.
+monitoring:
+  serviceMonitor:
+    enabled: false
+    additionalLabels:
+      observability.addons.projectcapsule.dev/scrape-scope: platform

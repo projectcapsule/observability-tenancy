@@ -1,7 +1,7 @@
 # Capsule ❤️ Observability
 
 
-![Capsule Cortex](docs/images/logo.png)
+![Capsule Cortex](docs/static/images/logo.png)
 
 <p align="center">
 <a href="https://github.com/peak-scale/observability-tenancy/releases/latest">
@@ -19,10 +19,51 @@ This repository holds different controllers and addons which help you to manage 
 
 ## Documentation
 
-See the following topics for more information on how to use this addon:
+Start with the [overview](docs/content/docs/getting-started/overview.md), then
+choose the type of observability you want to configure:
 
-- [Proxies](docs/proxy/README.md)
-- [Development](docs/development.md)
+| Type | Guide |
+| --- | --- |
+| Metrics | [Prometheus/Alloy collection, routing and queries](docs/content/docs/metrics/guide.md) |
+| Logging | [Alloy/Vector with namespace-label or proxy routing](docs/content/docs/logging/guide.md) |
+| Tracing | [Tempo installation, OTLP collection and queries](docs/content/docs/tracing/_index.md) |
+| Profiling | [Pyroscope installation, profile collection and queries](docs/content/docs/profiling/_index.md) |
+| Alerting | [Rule distribution, evaluation and notifications](docs/content/docs/alerting/guide.md) |
+| Grafana | [Organizations, datasources and dashboards](docs/content/docs/grafana/guide.md) |
+
+Each type contains the relevant component's installation, architecture and usage
+chapter. The read proxy and shared contracts live in
+[Shared tenancy and access](docs/content/docs/guides/_index.md).
+The [traces/profiles compatibility assessment](docs/content/docs/guides/tracing-profiling-compatibility.md)
+covers the dedicated ServiceAccount OTLP gateway, HTTP query access and the
+remaining native-profile ingestion requirements.
+Org routing supports both forms of `observe.addons.projectcapsule.dev/org`:
+annotations take precedence, with a same-key single-org label fallback. Rule
+annotations can target multiple orgs; ingestion requires one. Other application
+selector keys use `observability.addons.projectcapsule.dev/` and remain labels.
+See the [metadata compatibility guide](docs/content/docs/guides/namespace-association.md).
+
+Tenant-managed OTLP/HTTP and native gRPC ingestion uses the dedicated
+[`otlp-proxy` chart](charts/otlp-proxy) and
+[ServiceAccount installation guide](docs/content/docs/tracing/otlp-proxy/installation.md).
+
+Run `task docs:serve` to preview the Hugo/Doks site, and `task --list` for build,
+test and release workflows. See [Development](docs/content/docs/development/contributing.md)
+for setup and [docs/README.md](docs/README.md) for site details.
+
+## Development environment
+
+```sh
+devbox shell
+task --list
+task check
+```
+
+`devbox.json` and `devbox.lock` provide the locked base toolchain. Use
+`devbox run check` or `devbox run docs` without entering a shell. Task installs
+project-specific Go tools into `bin/`. Docker image/example/cluster tasks require
+a running Docker-compatible daemon; Devbox supplies the client only. See the
+[development guide](docs/content/docs/development/contributing.md) for setup.
 
 If you notice any issues, please report them in the [GitHub issues](https://github.com/peak-scale/observability-tenancy/issues/new). We are happy for any contribution.
 

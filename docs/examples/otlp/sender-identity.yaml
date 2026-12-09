@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/enabled: "true"
+  annotations:
+    observe.addons.projectcapsule.dev/org: team-a
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tenant-otlp-writer
+  namespace: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/write: "true"

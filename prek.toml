@@ -1,0 +1,102 @@
+minimum_prek_version = "0.5.5"
+default_install_hook_types = ["pre-commit", "commit-msg"]
+default_stages = ["pre-commit"]
+exclude = '^(\.task/|bin/|dist/|docs/node_modules/|docs/resources/|docs/hugo_stats\.json$)'
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "check-executables-have-shebangs", stages = ["pre-commit", "manual"], groups = ["files"], priority = 10 },
+  { id = "check-merge-conflict", stages = ["pre-commit", "manual"], groups = ["files"], priority = 10 },
+  { id = "check-json", stages = ["pre-commit", "manual"], groups = ["files"], priority = 10 },
+  { id = "check-toml", stages = ["pre-commit", "manual"], groups = ["files"], priority = 10 },
+  { id = "check-yaml", args = ["--allow-multiple-documents"], exclude = '^charts/[^/]+/templates/', stages = ["pre-commit", "manual"], groups = ["files"], priority = 10 },
+  { id = "end-of-file-fixer", stages = ["pre-commit"], groups = ["files"], priority = 10 },
+  { id = "trailing-whitespace", stages = ["pre-commit"], groups = ["files"], priority = 10 },
+  { id = "end-of-file-fixer", alias = "end-of-file-check", args = ["--check"], stages = ["manual"], groups = ["files"], priority = 10 },
+  { id = "trailing-whitespace", alias = "trailing-whitespace-check", args = ["--check"], stages = ["manual"], groups = ["files"], priority = 10 },
+]
+
+[[repos]]
+repo = "https://github.com/alessandrojcm/commitlint-pre-commit-hook"
+rev = "v9.27.0"
+[[repos.hooks]]
+id = "commitlint"
+stages = ["commit-msg"]
+additional_dependencies = ["@commitlint/config-conventional", "commitlint-plugin-function-rules"]
+
+[[repos]]
+repo = "https://github.com/adrienverge/yamllint"
+rev = "v1.38.0"
+[[repos.hooks]]
+id = "yamllint"
+stages = ["pre-commit", "manual"]
+groups = ["files"]
+args = ["-c=.github/configs/lintconf.yaml"]
+exclude = '^charts/[^/]+/templates/'
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "helm-docs"
+name = "Generate chart documentation"
+entry = "task helm:docs"
+language = "system"
+files = '^charts/'
+pass_filenames = false
+priority = 10
+
+[[repos.hooks]]
+id = "helm-schema"
+name = "Generate chart schemas"
+entry = "task helm:schema"
+language = "system"
+files = '^charts/'
+pass_filenames = false
+priority = 10
+
+[[repos.hooks]]
+id = "helm-lint"
+name = "Check charts and rendering contracts"
+entry = "task helm:lint"
+language = "system"
+files = '^(charts/|tests/helm/)'
+pass_filenames = false
+priority = 20
+
+[[repos.hooks]]
+id = "golangci-lint"
+name = "Lint Go sources"
+entry = "task lint"
+language = "system"
+types = ["go"]
+pass_filenames = false
+priority = 20
+
+[[repos.hooks]]
+id = "go-test"
+name = "Run unit tests"
+entry = "task test"
+language = "system"
+types = ["go"]
+pass_filenames = false
+priority = 30
+
+[[repos.hooks]]
+id = "actionlint"
+name = "Validate GitHub Actions"
+entry = "task lint:actions"
+language = "system"
+files = '^\.github/(workflows|actions)/.*\.ya?ml$'
+pass_filenames = false
+priority = 20
+
+[[repos.hooks]]
+id = "docs"
+name = "Build documentation and validate internal links"
+entry = "task docs:check"
+language = "system"
+files = '^(docs/|Taskfile\.yml$|taskfiles/docs\.yml$|scripts/check-docs\.py$)'
+pass_filenames = false
+priority = 40

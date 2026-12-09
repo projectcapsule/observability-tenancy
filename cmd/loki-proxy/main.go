@@ -8,6 +8,7 @@ import (
 	_ "go.uber.org/automaxprocs"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -21,6 +22,7 @@ import (
 	"github.com/peak-scale/observability-tenancy/internal/handlers/processors/loki"
 	"github.com/peak-scale/observability-tenancy/internal/metrics"
 	"github.com/peak-scale/observability-tenancy/internal/stores"
+	"github.com/peak-scale/observability-tenancy/internal/writeauth"
 )
 
 var Version string
@@ -41,7 +43,10 @@ func main() {
 
 	var enablePprof bool
 
-	var probeAddr string
+	var (
+		probeAddr           string
+		serviceAccountFlags config.ServiceAccountAuthFlags
+	)
 
 	ctx := ctrl.SetupSignalHandler()
 
@@ -49,6 +54,7 @@ func main() {
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":10080", "The address the probe endpoint binds to.")
 	flag.BoolVar(&enablePprof, "enable-pprof", false, "Enables Pprof endpoint for profiling (not recommend in production)")
 	flag.StringVar(&cfgFile, "config", "", "Path to a config file")
+	serviceAccountFlags.Register(flag.CommandLine)
 
 	opts := zap.Options{
 		Development: true,
@@ -62,6 +68,13 @@ func main() {
 	cfg, err := config.Load(cfgFile)
 	if err != nil {
 		setupLog.Error(err, "unable to load config")
+		os.Exit(1)
+	}
+
+	serviceAccountFlags.Apply(flag.CommandLine, cfg)
+
+	if err := cfg.ValidateServiceAccountAuth(); err != nil {
+		setupLog.Error(err, "invalid service account authentication configuration")
 		os.Exit(1)
 	}
 
@@ -127,6 +140,20 @@ func main() {
 	}
 
 	proc := loki.NewLokiProcessor(ctrl.Log.WithName("processor"), *cfg, store, metricsRecorder)
+	if cfg.ServiceAccountAuth.Enabled {
+		api, err := kubernetes.NewForConfig(mgr.GetConfig())
+		if err != nil {
+			setupLog.Error(err, "unable to initialize service account verification client")
+			os.Exit(1)
+		}
+
+		proc.ServiceAccounts, err = writeauth.New(*cfg, api)
+		if err != nil {
+			setupLog.Error(err, "unable to initialize service account authentication")
+			os.Exit(1)
+		}
+	}
+
 	if err := mgr.Add(proc); err != nil {
 		setupLog.Error(err, "unable to add processor to manager")
 		os.Exit(1)

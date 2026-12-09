@@ -1,0 +1,15 @@
+# Mimir tenant Alertmanager API wrapper. Replace the receiver before uploading.
+# Keep the complete desired tenant configuration, including existing routes.
+alertmanager_config: |
+  route:
+    receiver: team-a-webhook
+    group_by: [alertname, namespace]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+  receivers:
+    - name: team-a-webhook
+      webhook_configs:
+        - url: https://alerts.example.invalid/team-a
+          send_resolved: true
+template_files: {}

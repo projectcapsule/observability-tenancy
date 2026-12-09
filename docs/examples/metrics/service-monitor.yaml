@@ -1,0 +1,43 @@
+# The application Pods must already have app: example-app and a metrics port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-app-metrics
+  namespace: team-a-apps
+  labels:
+    app: example-app
+    team: team-a
+    environment: development
+spec:
+  selector:
+    app: example-app
+  ports:
+    - name: metrics
+      port: 8080
+      targetPort: metrics
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: example-app
+  namespace: team-a-apps
+  labels:
+    # Collector selection tag. This is not an organization assignment.
+    observability.addons.projectcapsule.dev/scrape-scope: workload
+spec:
+  namespaceSelector:
+    matchNames: [team-a-apps]
+  selector:
+    matchLabels:
+      app: example-app
+  # Copy these Service labels onto the scraped series.
+  targetLabels: [team, environment]
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      honorLabels: false
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: namespace
+          action: replace

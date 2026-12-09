@@ -64,14 +64,14 @@ func TestProcessStreamRequestLabels(t *testing.T) {
 			store.Update(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{
 				Name: "solar",
 				Annotations: map[string]string{
-					meta.AnnotationOrganisationName:      "solar-org",
+
 					meta.AnnotationLabelName + "cluster": "central",
-				},
+				}, Labels: map[string]string{meta.LabelOrg: "solar-org"},
 			}}, cfg.Tenant)
 			processor := &handler.Handler{Config: cfg, Store: store, Log: logr.Discard()}
 			stream := &push.Stream{Labels: tc.input}
 
-			tenant, err := processStreamRequest(processor, &fh.Request{}, stream)
+			tenant, err := processStreamRequest(processor, handler.NewTenantResolver(processor, &fh.Request{}), stream)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,5 +90,18 @@ func TestProcessStreamRequestLabels(t *testing.T) {
 				t.Fatalf("labels = %s, want %s", got, want)
 			}
 		})
+	}
+}
+
+func TestUnchangedStreamLabelsKeepOriginalEncoding(t *testing.T) {
+	h := &handler.Handler{
+		Config: config.Config{Tenant: &config.TenantConfig{Labels: []string{"namespace"}, Default: "org"}},
+		Store:  stores.NewNamespaceStore(), Log: logr.Discard(),
+	}
+	original := `{namespace="missing",app="logs"}`
+	stream := &push.Stream{Labels: original}
+	tenant, err := processStreamRequest(h, handler.NewTenantResolver(h, &fh.Request{}), stream)
+	if err != nil || tenant != "org" || stream.Labels != original {
+		t.Fatalf("tenant=%q labels=%q error=%v", tenant, stream.Labels, err)
 	}
 }

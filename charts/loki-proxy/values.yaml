@@ -12,13 +12,13 @@ fullnameOverride: ""
 config:
   # -- Whether to enable querying for IPv6 records
   ipv6: false
-  # -- HTTP request timeout
+  # -- Timeout for processing and delivering an incoming batch, including waiting for backend capacity
   timeout: 10s
   # -- Timeout to wait on shutdown to allow load balancers detect that we're going away.
   # During this period after the shutdown command the /alive endpoint will reply with HTTP 503.
   # Set to 0s to disable.
   timeoutShutdown: 10s
-  # -- Max number of parallel incoming HTTP requests to handle
+  # -- Maximum number of concurrent incoming HTTP connections
   concurrency: 1000
   # -- Whether to forward metrics metadata from Prometheus to Cortex
   # Since metadata requests have no timeseries in them - we cannot divide them into tenants
@@ -30,10 +30,12 @@ config:
   # Useful for resetting L4 load-balancer state
   # Use 0 to keep them indefinitely
   maxConnectionDuration: 0s
-  # -- This parameter sets the limit for the count of outgoing concurrent connections to Cortex / Mimir.
-  # By default it's 64 and if all of these connections are busy you will get errors when pushing from Prometheus.
-  # If your `target` is a DNS name that resolves to several IPs then this will be a per-IP limit.
+  # -- Maximum concurrent outgoing tenant requests per proxy, shared across all incoming batches. Serialization and compression wait for capacity within the batch timeout.
   maxConnectionsPerHost: 64
+  # -- Maximum uncompressed input or serialized tenant protobuf size in bytes (32 MiB). Oversized inputs return HTTP 413.
+  maxDecodedBodySize: 33554432
+  # -- Admission budget for the sum of compressed and decoded input bytes held by active batches (64 MiB). Exhaustion returns httpErrorCode. This excludes Go object overhead and outgoing buffers; size pod memory accordingly.
+  maxInFlightBytes: 67108864
   # -- Configure the backend to redirect all the requests to
   backend:
     # -- Where to send the modified requests (Cortex)
@@ -47,6 +49,14 @@ config:
   # -- Specify which tenants should be selected for this proxy.
   # Tenants not matching the labels are not considered by the controller.
   selector: {}
+  # Inbound ServiceAccount authentication (independent of backend.auth).
+  serviceAccountAuth:
+    # -- Require a verified ServiceAccount in a selected namespace with matching account labels; scope writes to that namespace's org. False preserves existing trusted-collector behavior.
+    enabled: false
+    # -- Required token audience. Clients must project or request tokens for this audience.
+    audience: observability-write
+    # -- Nonempty ServiceAccount label selector for opt-in writers. Namespace selection reuses config.selector.
+    serviceAccountSelector: observability.addons.projectcapsule.dev/write=true
   # Tenant Properties
   tenant:
     # -- List of labels examined for tenant information. If set takes precedent over `label`

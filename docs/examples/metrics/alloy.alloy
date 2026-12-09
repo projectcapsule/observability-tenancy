@@ -1,0 +1,40 @@
+discovery.kubernetes "metrics" {
+  role = "pod"
+  namespaces {
+    names = ["team-a-apps"]
+  }
+}
+
+discovery.relabel "metrics" {
+  targets = discovery.kubernetes.metrics.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_annotation_prometheus_io_scrape"]
+    regex         = "true"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_container_port_name"]
+    regex         = "metrics"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_namespace"]
+    target_label  = "namespace"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+}
+
+prometheus.scrape "applications" {
+  targets      = discovery.relabel.metrics.output
+  honor_labels = false
+  forward_to   = [prometheus.remote_write.tenant.receiver]
+}
+
+prometheus.remote_write "tenant" {
+  endpoint {
+    url = "http://cortex-proxy.monitoring.svc:8080/push"
+  }
+}

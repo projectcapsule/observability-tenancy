@@ -1,0 +1,30 @@
+// Platform-owned, one-org pipeline. Org selection is deployment configuration.
+otelcol.receiver.otlp "team_a" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.batch.team_a.input]
+  }
+}
+
+otelcol.processor.batch "team_a" {
+  timeout             = "5s"
+  send_batch_size     = 512
+  send_batch_max_size = 1024
+  output {
+    traces = [otelcol.exporter.otlphttp.team_a.input]
+  }
+}
+
+otelcol.exporter.otlphttp "team_a" {
+  client {
+    endpoint = "http://tempo-distributor.monitoring.svc:4318"
+    headers = {
+      "X-Scope-OrgID" = "team-a",
+    }
+  }
+}

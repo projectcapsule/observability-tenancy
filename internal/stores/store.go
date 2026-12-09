@@ -12,6 +12,7 @@ import (
 type NamespaceMapping struct {
 	Organisation string
 	Labels       map[string]string
+	Error        error
 }
 
 type NamespaceStore struct {
@@ -27,22 +28,32 @@ func NewNamespaceStore() *NamespaceStore {
 }
 
 func (s *NamespaceStore) GetOrg(namespace string) *NamespaceMapping {
+	s.RLock()
+	defer s.RUnlock()
+
+	// Mappings are immutable after publication, so callers can retain this pointer.
 	return s.namespaces[namespace]
 }
 
 func (s *NamespaceStore) Update(namespace *corev1.Namespace, cfg *config.TenantConfig) {
-	s.Lock()
-	defer s.Unlock()
-
 	mapping := &NamespaceMapping{Labels: meta.GetAdditionalAnnotations(namespace)}
 
-	if org := meta.NamespaceOrgName(namespace); org != "" {
+	org, err := meta.OrganizationName(namespace)
+	switch {
+	case err != nil:
+		mapping.Error = err
+	case org != "":
 		mapping.Organisation = org
-	} else if cfg != nil && cfg.SetNamespaceAsDefault {
+	case cfg != nil && cfg.SetNamespaceAsDefault:
 		mapping.Organisation = namespace.Name
 	}
 
-	if mapping.Organisation == "" {
+	s.Lock()
+	defer s.Unlock()
+
+	if mapping.Organisation == "" && mapping.Error == nil {
+		delete(s.namespaces, namespace.Name)
+
 		return
 	}
 
@@ -50,5 +61,8 @@ func (s *NamespaceStore) Update(namespace *corev1.Namespace, cfg *config.TenantC
 }
 
 func (s *NamespaceStore) Delete(namespace *corev1.Namespace) {
+	s.Lock()
+	defer s.Unlock()
+
 	delete(s.namespaces, namespace.Name)
 }

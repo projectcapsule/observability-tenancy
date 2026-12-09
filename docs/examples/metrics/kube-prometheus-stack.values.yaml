@@ -1,0 +1,13 @@
+# Merge into the Helm values of your existing kube-prometheus-stack release.
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        observability.addons.projectcapsule.dev/scrape-scope: workload
+    # Select the namespaces containing ServiceMonitor objects, not the Services.
+    serviceMonitorNamespaceSelector:
+      matchLabels:
+        observability.addons.projectcapsule.dev/enabled: "true"
+    remoteWrite:
+      - url: http://cortex-proxy.monitoring.svc:8080/push

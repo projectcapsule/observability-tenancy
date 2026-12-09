@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a-apps
+  labels:
+    observability.addons.projectcapsule.dev/enabled: "true"
+    # Single-org discovery mirror for direct collectors; keep equal to the annotation.
+    observe.addons.projectcapsule.dev/org: team-a
+  annotations:
+    # Canonical org routing for ingestion and rule distribution.
+    observe.addons.projectcapsule.dev/org: team-a
