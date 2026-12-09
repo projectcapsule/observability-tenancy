@@ -71,6 +71,23 @@ cosign verify "ghcr.io/projectcapsule/observability-tenancy/otlp-proxy@$IMAGE_DI
 For a chart, use its chart reference/digest and `release-helm.yml` in the
 certificate identity. See [Cosign verification](https://docs.sigstore.dev/cosign/verifying/verify/).
 
+## Verify release archives
+
+GoReleaser publishes a `.sigstore.json` bundle alongside each signed archive and
+checksum file. Download the artifact and its matching bundle, and set `VERSION`
+to the release version without the leading `v`. For a Linux arm64 archive:
+
+```sh
+ARCHIVE="observability-tenancy_${VERSION}_linux_arm64.tar.gz"
+cosign verify-blob --bundle "$ARCHIVE.sigstore.json" \
+  --certificate-identity "https://github.com/projectcapsule/observability-tenancy/.github/workflows/releaser.yml@refs/tags/v$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "$ARCHIVE"
+```
+
+The bundle includes the signature, signing certificate, and verification
+material. Use Cosign 3 or newer for this format.
+
 ## Native image SBOMs
 
 ko generates native SPDX JSON documents for the multi-platform image index and
