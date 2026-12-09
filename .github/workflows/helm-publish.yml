@@ -25,7 +25,7 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    uses: projectcapsule/github-actions/.github/workflows/release-helm.yml@5c91d9af3caab280f9281d3d7143eed32594c59d
+    uses: projectcapsule/github-actions/.github/workflows/release-helm.yml@ce69a4a42c79d234f03ec8913bb97d584a098bcb
     with:
       chart-name: ${{ matrix.component }}
       chart-path: charts/${{ matrix.component }}
