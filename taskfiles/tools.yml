@@ -71,7 +71,7 @@ tasks:
       - 'test -x "{{.LOCALBIN}}/hugo" && go version -m "{{.LOCALBIN}}/hugo" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v0.166.0'
     cmds:
       - mkdir -p '{{.LOCALBIN}}'
-      - GOBIN='{{.LOCALBIN}}' go install -tags extended github.com/gohugoio/hugo@v0.166.0
+      - GOBIN='{{.LOCALBIN}}' go install -tags extended github.com/gohugoio/hugo@v0.170.1
   docker:
     desc: Check that Docker is available.
     cmds:
