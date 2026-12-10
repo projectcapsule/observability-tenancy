@@ -5,7 +5,7 @@
     "go-task": "3.45.5",
     "prek": "0.5.5",
     "kubernetes-helm": "4.3.1",
-    "kubectl": "1.37.1",
+    "kubectl": "1.37.2",
     "nodejs": "24.21.0",
     "python": "3.14.7",
     "git": "2.55.0",
