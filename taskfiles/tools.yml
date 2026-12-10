@@ -63,7 +63,7 @@ tasks:
       - 'test -x "{{.LOCALBIN}}/actionlint" && go version -m "{{.LOCALBIN}}/actionlint" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v1.7.7'
     cmds:
       - mkdir -p '{{.LOCALBIN}}'
-      - GOBIN='{{.LOCALBIN}}' go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - GOBIN='{{.LOCALBIN}}' go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
   hugo:
     desc: Install hugo v0.166.0 under bin/ when needed.
     run: once
