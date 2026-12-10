@@ -46,6 +46,12 @@ Keep runnable configurations under `examples/`. The `example` shortcode renders
 those source files into guides so the displayed configuration matches the file
 checked by `task docs:examples`. CI builds the site and checks these examples.
 
+The Documentation workflow deploys successful builds from `main` to GitHub Pages.
+It uses the base URL from the repository's Pages settings, including the project
+path. Pull requests run the checks and upload a preview artifact without deploying.
+To redeploy, run the Documentation workflow manually on `main` in GitHub Actions.
+The site is available at <https://projectcapsule.github.io/observability-tenancy/>.
+
 The [tracing/profiling assessment](content/docs/guides/tracing-profiling-compatibility.md)
 covers the implemented OTLP gateway, existing HTTP query access and the remaining
 native-profile write-policy integration. Backend values are version-pinned, use external storage,
