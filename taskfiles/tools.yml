@@ -39,7 +39,7 @@ tasks:
       - 'test -x "{{.LOCALBIN}}/helm-docs" && go version -m "{{.LOCALBIN}}/helm-docs" | awk ''$1 == "mod" {print $3}'' | grep -Fxq v1.14.2'
     cmds:
       - mkdir -p '{{.LOCALBIN}}'
-      - GOBIN='{{.LOCALBIN}}' go install github.com/norwoodj/helm-docs/cmd/helm-docs@v1.14.2
+      - GOBIN='{{.LOCALBIN}}' go install github.com/norwoodj/helm-docs/cmd/helm-docs@v1.15.1
   nwa:
     desc: Install nwa v0.8.1 under bin/ when needed.
     run: once
