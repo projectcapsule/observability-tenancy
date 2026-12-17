@@ -42,7 +42,7 @@ ruleLabels:
   observability.addons.projectcapsule.dev/rule-scope: disabled
 prometheus:
   enabled: false
-  image: quay.io/prometheus/prometheus:v3.15.0-distroless
+  image: quay.io/prometheus/prometheus:v3.17.0-distroless
   version: v3.15.0
   remoteWriteURL: ""
   # Standard Prometheus scrape_configs, supplied by the installation. Preserve
