@@ -1,5 +1,7 @@
 # -- Number of independently authorizing proxy replicas.
 replicaCount: 1
+# -- (int) Number of old ReplicaSets to retain for rollbacks. If unset, the Kubernetes default (10) applies; 0 retains none.
+revisionHistoryLimit: # @schema type:[integer, null];minimum:0
 image:
   registry: ghcr.io
   repository: peak-scale/observability-tenancy/read-proxy

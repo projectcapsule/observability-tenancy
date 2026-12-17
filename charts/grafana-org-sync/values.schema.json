@@ -181,6 +181,14 @@
                 }
             }
         },
+        "revisionHistoryLimit": {
+            "description": "Number of old ReplicaSets to retain for rollbacks. If unset, the Kubernetes default (10) applies; 0 retains none.",
+            "type": [
+                "integer",
+                "null"
+            ],
+            "minimum": 0
+        },
         "securityContext": {
             "type": "object",
             "properties": {
