@@ -2,6 +2,9 @@ name: Test charts
 permissions: {}
 
 on:
+  push:
+    branches: [main]
+    paths: ['charts/**', 'taskfiles/**', '.github/workflows/helm-test.yml']
   pull_request:
     branches:
       - "main"
@@ -57,5 +60,7 @@ jobs:
           else
             echo -e '\033[0;32mSchema up to date\033[0m ✔'
           fi
+      - name: Test billing recording rules
+        run: task billing:test
       - name: Run chart-testing (install)
         run: task helm:test

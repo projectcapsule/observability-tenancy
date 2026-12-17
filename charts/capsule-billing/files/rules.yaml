@@ -1,0 +1,269 @@
+groups:
+  - name: capsule-billing
+    interval: 1m
+    rules:
+      - record: billing:capsule_healthy:info
+        expr: >-
+          min by(cluster) (up{ {{ .Values.metrics.capsuleHealthSelector }} }) == 1
+      - record: billing:inventory_healthy:info
+        expr: >-
+          min by(cluster) (up{ {{ .Values.metrics.inventoryHealthSelector }} }) == 1
+      - record: billing:usage_healthy:info
+        expr: >-
+          min by(cluster) (up{ {{ .Values.metrics.usageHealthSelector }} }) == 1
+      - record: billing:inputs_healthy:info
+        expr: >-
+          billing:capsule_healthy:info * on(cluster) billing:inventory_healthy:info * on(cluster) billing:usage_healthy:info
+      - record: billing:tenant:info
+        expr: >-
+          max by(cluster,tenant) (capsule_tenant_namespace_count * 0 + 1) and on(cluster) billing:capsule_healthy:info
+      - record: billing:namespace_tenant_raw:info
+        expr: >-
+          label_replace((max by(cluster,tenant,target_namespace) (capsule_tenant_namespace_relationship == 1)), "namespace", "$1", "target_namespace", "(.+)")
+      - record: billing:namespace_tenant:info
+        expr: >-
+          billing:namespace_tenant_raw:info and on(cluster,namespace) (count by(cluster,namespace) (billing:namespace_tenant_raw:info) == 1) and on(cluster,tenant) billing:tenant:info
+      - record: billing:namespace_count
+        expr: >-
+          max by(cluster,tenant) (capsule_tenant_namespace_count) and on(cluster,tenant) billing:tenant:info
+      - record: billing:membership_count
+        expr: >-
+          count by(cluster,tenant) (billing:namespace_tenant:info) or on(cluster,tenant) (billing:tenant:info * 0)
+      - record: billing:membership_complete:info
+        expr: >-
+          (billing:membership_count == bool on(cluster,tenant) billing:namespace_count) == 1
+      - record: billing:running_container:info
+        expr: >-
+          max by(cluster,namespace,pod,container) (kube_pod_container_status_running == 1 or kube_pod_init_container_status_running == 1) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info
+      - record: billing:running_containers
+        expr: >-
+          count by(cluster,tenant) (billing:running_container:info) or on(cluster,tenant) (0 * billing:tenant:info and on(cluster) billing:inventory_healthy:info)
+      - record: billing:cpu_missing_containers:count
+        expr: >-
+          count by(cluster,tenant) (billing:running_container:info unless on(cluster,namespace,pod,container) rate({{ .Values.metrics.cpu }}{ {{ .Values.metrics.containerSelector }} }[{{ .Values.metrics.rateWindow }}])) or on(cluster,tenant) (billing:tenant:info * 0)
+      - record: billing:memory_missing_containers:count
+        expr: >-
+          count by(cluster,tenant) (billing:running_container:info unless on(cluster,namespace,pod,container) {{ .Values.metrics.memory }}{ {{ .Values.metrics.containerSelector }} }) or on(cluster,tenant) (billing:tenant:info * 0)
+      - record: billing:cpu_cores
+        expr: >-
+          sum by(cluster,tenant) (max by(cluster,namespace,pod,container) (rate({{ .Values.metrics.cpu }}{ {{ .Values.metrics.containerSelector }} }[{{ .Values.metrics.rateWindow }}])) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info) or on(cluster,tenant) (0 * (billing:running_containers == 0))
+      - record: billing:memory_gib
+        expr: >-
+          sum by(cluster,tenant) (max by(cluster,namespace,pod,container) ({{ .Values.metrics.memory }}{ {{ .Values.metrics.containerSelector }} }) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info) / 1073741824 or on(cluster,tenant) (0 * (billing:running_containers == 0))
+      - record: billing:legacy_quota_limit
+        expr: >-
+          sum by(cluster,tenant,system,quota,resource) (label_replace((label_replace((max by(cluster,tenant,resourcequotaindex,resource) (capsule_tenant_resource_limit)), "quota", "$1", "resourcequotaindex", "(.+)")), "system", "TenantResourceQuota", "__name__", ".*"))
+      - record: billing:legacy_quota_usage
+        expr: >-
+          sum by(cluster,tenant,system,quota,resource) (label_replace((label_replace((max by(cluster,tenant,resourcequotaindex,resource) (capsule_tenant_resource_usage)), "quota", "$1", "resourcequotaindex", "(.+)")), "system", "TenantResourceQuota", "__name__", ".*"))
+      - record: billing:global_quota_limit
+        expr: >-
+          sum by(cluster,system,quota,resource) (label_replace((label_replace((max by(cluster,global_resource_quota,resource) (capsule_global_resource_quota_limit)), "quota", "$1", "global_resource_quota", "(.+)")), "system", "GlobalResourceQuota", "__name__", ".*"))
+        labels: {"system": "GlobalResourceQuota"}
+      - record: billing:global_quota_usage
+        expr: >-
+          sum by(cluster,system,quota,resource) (label_replace((label_replace((max by(cluster,global_resource_quota,resource) (capsule_global_resource_quota_usage)), "quota", "$1", "global_resource_quota", "(.+)")), "system", "GlobalResourceQuota", "__name__", ".*"))
+        labels: {"system": "GlobalResourceQuota"}
+      - record: billing:global_quota_limit
+        expr: >-
+          sum by(cluster,system,quota,resource) (label_replace((label_replace((label_replace((max by(cluster,custom_quota) (capsule_global_custom_quota_resource_limit)), "resource", "custom/$1", "custom_quota", "(.+)")), "quota", "$1", "custom_quota", "(.+)")), "system", "GlobalCustomQuota", "__name__", ".*"))
+        labels: {"system": "GlobalCustomQuota"}
+      - record: billing:global_quota_usage
+        expr: >-
+          sum by(cluster,system,quota,resource) (label_replace((label_replace((label_replace((max by(cluster,custom_quota) (capsule_global_custom_quota_resource_usage)), "resource", "custom/$1", "custom_quota", "(.+)")), "quota", "$1", "custom_quota", "(.+)")), "system", "GlobalCustomQuota", "__name__", ".*"))
+        labels: {"system": "GlobalCustomQuota"}
+      - record: billing:global_quota_limit
+        expr: >-
+          sum by(cluster,system,quota,resource) (label_replace((label_replace((max by(cluster,pool,resource) (capsule_pool_limit)), "quota", "$1", "pool", "(.+)")), "system", "ResourcePool", "__name__", ".*"))
+        labels: {"system": "ResourcePool"}
+      - record: billing:global_quota_usage
+        expr: >-
+          sum by(cluster,system,quota,resource) (label_replace((label_replace((max by(cluster,pool,resource) (capsule_pool_usage)), "quota", "$1", "pool", "(.+)")), "system", "ResourcePool", "__name__", ".*"))
+        labels: {"system": "ResourcePool"}
+      - record: billing:quota_namespace:info
+        expr: >-
+          max by(cluster,system,quota,namespace) (label_replace((label_replace((label_replace((max by(cluster,global_resource_quota,target_namespace) (capsule_global_resource_quota_namespace_usage{target_namespace!=""} * 0 + 1)), "quota", "$1", "global_resource_quota", "(.+)")), "system", "GlobalResourceQuota", "__name__", ".*")), "namespace", "$1", "target_namespace", "(.+)"))
+        labels: {"system": "GlobalResourceQuota"}
+      - record: billing:quota_namespace:info
+        expr: >-
+          max by(cluster,system,quota,namespace) (label_replace((label_replace((label_replace((max by(cluster,pool,target_namespace) (capsule_pool_namespace_usage{target_namespace!=""} * 0 + 1)), "quota", "$1", "pool", "(.+)")), "system", "ResourcePool", "__name__", ".*")), "namespace", "$1", "target_namespace", "(.+)"))
+        labels: {"system": "ResourcePool"}
+      - record: billing:quota_namespace:info
+        expr: >-
+          max by(cluster,system,quota,namespace) (label_replace((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule_global_custom_quota_resource_item_usage{target_namespace!=""} * 0 + 1)), "quota", "$1", "custom_quota", "(.+)")), "system", "GlobalCustomQuota", "__name__", ".*")), "namespace", "$1", "target_namespace", "(.+)"))
+        labels: {"system": "GlobalCustomQuota"}
+      - record: billing:quota_tenant_namespace:info
+        expr: >-
+          billing:quota_namespace:info * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info
+      - record: billing:single_quota_owner:info
+        expr: >-
+          max by(cluster,system,quota,tenant) (billing:quota_tenant_namespace:info) and on(cluster,system,quota) (count by(cluster,system,quota) (max by(cluster,system,quota,tenant) (billing:quota_tenant_namespace:info)) == 1) and on(cluster,system,quota) (count by(cluster,system,quota) (billing:quota_namespace:info) == count by(cluster,system,quota) (billing:quota_tenant_namespace:info))
+      - record: __assignments__
+        expr: >-
+          vector(0)
+      - record: billing:auto_quota_owner:info
+        expr: >-
+          billing:single_quota_owner:info unless on(cluster,system,quota) billing:explicit_assignment:share
+      - record: billing:auto_quota_limit
+        expr: >-
+          billing:global_quota_limit * on(cluster,system,quota) group_left(tenant) billing:auto_quota_owner:info
+      - record: billing:auto_quota_usage
+        expr: >-
+          billing:global_quota_usage * on(cluster,system,quota) group_left(tenant) billing:auto_quota_owner:info
+      - record: billing:custom_quota_limit
+        expr: >-
+          sum by(cluster,tenant,system,quota,resource) ((label_join((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule_custom_quota_resource_limit)), "resource", "custom/$1", "custom_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)")), "quota", "/", "namespace", "custom_quota")) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info)
+        labels: {"system": "CustomQuota"}
+      - record: billing:custom_quota_usage
+        expr: >-
+          sum by(cluster,tenant,system,quota,resource) ((label_join((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule_custom_quota_resource_usage)), "resource", "custom/$1", "custom_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)")), "quota", "/", "namespace", "custom_quota")) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info)
+        labels: {"system": "CustomQuota"}
+      - record: billing:namespace_quota_usage
+        expr: >-
+          sum by(cluster,tenant,system,quota,resource) ((label_replace((label_replace((label_replace((max by(cluster,global_resource_quota,target_namespace,resource) (capsule_global_resource_quota_namespace_usage)), "quota", "$1", "global_resource_quota", "(.+)")), "system", "GlobalResourceQuota", "__name__", ".*")), "namespace", "$1", "target_namespace", "(.+)")) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info)
+        labels: {"system": "GlobalResourceQuota"}
+      - record: billing:namespace_quota_usage
+        expr: >-
+          sum by(cluster,tenant,system,quota,resource) ((label_replace((label_replace((label_replace((max by(cluster,pool,target_namespace,resource) (capsule_pool_namespace_usage)), "quota", "$1", "pool", "(.+)")), "system", "ResourcePool", "__name__", ".*")), "namespace", "$1", "target_namespace", "(.+)")) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info)
+        labels: {"system": "ResourcePool"}
+      - record: billing:quota_limit
+        expr: >-
+          billing:legacy_quota_limit or billing:custom_quota_limit or billing:explicit_quota_limit or billing:auto_quota_limit
+      - record: billing:quota_usage
+        expr: >-
+          (billing:legacy_quota_usage or billing:custom_quota_usage or billing:namespace_quota_usage or on(cluster,tenant,system,quota,resource) billing:explicit_quota_usage or on(cluster,tenant,system,quota,resource) billing:auto_quota_usage)
+      - record: billing:quota_row:info
+        expr: >-
+          (billing:quota_limit * 0 + 1) or on(cluster,tenant,system,quota,resource) (billing:quota_usage * 0 + 1)
+      - record: __resource_prices__
+        expr: >-
+          vector(0)
+      - record: billing:quota_default_unit_size
+        expr: >-
+          (billing:quota_row:info unless on(cluster,tenant,system,quota,resource) billing:quota_configured_unit_size) * 0 + 1
+        labels: {"unit": "units"}
+      - record: billing:quota_default_unit_price
+        expr: >-
+          billing:quota_default_unit_size * 0
+      - record: billing:quota_unit_size
+        expr: >-
+          billing:quota_configured_unit_size or on(cluster,tenant,system,quota,resource) billing:quota_default_unit_size
+      - record: billing:quota_unit_price
+        expr: >-
+          billing:quota_configured_unit_price or on(cluster,tenant,system,quota,resource) billing:quota_default_unit_price
+      - record: billing:quota_allocated_units
+        expr: >-
+          billing:quota_limit / on(cluster,tenant,system,quota,resource) group_left(unit) billing:quota_unit_size
+      - record: billing:quota_used_units
+        expr: >-
+          billing:quota_usage / on(cluster,tenant,system,quota,resource) group_left(unit) billing:quota_unit_size
+      - record: billing:quota_monthly_cost
+        expr: >-
+          billing:quota_allocated_units * billing:quota_unit_price or on(cluster,tenant,system,quota,resource) (billing:quota_unit_price == 0)
+      - record: billing:quota_missing_contract:count
+        expr: >-
+          count by(cluster,tenant) (billing:explicit_assignment:share unless on(cluster,tenant,system,quota) billing:explicit_quota_limit)
+      - record: billing:quota_unassigned_priced:count
+        expr: >-
+          count by(cluster,tenant) ((billing:quota_row:info unless on(cluster,tenant,system,quota,resource) billing:quota_limit) and on(cluster,tenant,system,quota,resource) (billing:quota_unit_price > 0))
+      - record: billing:month_hours
+        expr: >-
+          days_in_month() * 24
+      - record: tenant:billing_price
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.tenantMonthly }}
+        labels: {"component": "base", "period": "month"}
+      - record: tenant:billing_price
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.namespaceMonthly }}
+        labels: {"component": "namespace", "period": "namespace-month"}
+      - record: tenant:billing_price
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.cpuCoreHour }}
+        labels: {"component": "cpu", "period": "core-hour"}
+      - record: tenant:billing_price
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.memoryGiBHour }}
+        labels: {"component": "memory", "period": "GiB-hour"}
+      - record: tenant:billing_price
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.ingressGiB }}
+        labels: {"component": "ingress", "period": "GiB"}
+      - record: tenant:billing_price
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.egressGiB }}
+        labels: {"component": "egress", "period": "GiB"}
+      - record: tenant:billing_tenant:info
+        expr: >-
+          billing:tenant:info
+      - record: tenant:billing_namespace_count
+        expr: >-
+          billing:namespace_count
+      - record: tenant:billing_cpu_cores
+        expr: >-
+          billing:cpu_cores
+      - record: tenant:billing_memory_gib
+        expr: >-
+          billing:memory_gib
+      - record: tenant:billing_inputs_healthy:info
+        expr: >-
+          (billing:tenant:info and on(cluster) billing:inputs_healthy:info and on(cluster,tenant) billing:membership_complete:info) or on(cluster,tenant) (billing:tenant:info * 0)
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          billing:tenant:info * {{ .Values.pricing.tenantMonthly }} / scalar(billing:month_hours)
+        labels: {"component": "base"}
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          {{ if eq (float64 .Values.pricing.namespaceMonthly) 0.0 }}billing:tenant:info * 0{{ else }}billing:namespace_count * {{ .Values.pricing.namespaceMonthly }} / scalar(billing:month_hours){{ end }}
+        labels: {"component": "namespace"}
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          {{ if eq (float64 .Values.pricing.cpuCoreHour) 0.0 }}billing:tenant:info * 0{{ else }}(billing:cpu_cores * {{ .Values.pricing.cpuCoreHour }}) and on(cluster) billing:inputs_healthy:info and on(cluster,tenant) billing:membership_complete:info and on(cluster,tenant) (billing:cpu_missing_containers:count == 0){{ end }}
+        labels: {"component": "cpu"}
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          {{ if eq (float64 .Values.pricing.memoryGiBHour) 0.0 }}billing:tenant:info * 0{{ else }}(billing:memory_gib * {{ .Values.pricing.memoryGiBHour }}) and on(cluster) billing:inputs_healthy:info and on(cluster,tenant) billing:membership_complete:info and on(cluster,tenant) (billing:memory_missing_containers:count == 0){{ end }}
+        labels: {"component": "memory"}
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          ((sum by(cluster,tenant) (billing:quota_monthly_cost) / scalar(billing:month_hours)) or on(cluster,tenant) (billing:tenant:info * 0)) unless on(cluster,tenant) (billing:quota_missing_contract:count or billing:quota_unassigned_priced:count)
+        labels: {"component": "quota"}
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          {{ if eq (float64 .Values.pricing.ingressGiB) 0.0 }}billing:tenant:info * 0{{ else }}(sum by(cluster,tenant) (({{ .Values.metrics.ingressBytesPerSecond }}) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info) * 3600 / 1073741824 * {{ .Values.pricing.ingressGiB }}) and on(cluster,tenant) billing:membership_complete:info and on(cluster) (min by(cluster) (up{ {{ .Values.metrics.networkHealthSelector }} }) == 1){{ end }}
+        labels: {"component": "ingress"}
+      - record: tenant:billing_component_hourly:rate
+        expr: >-
+          {{ if eq (float64 .Values.pricing.egressGiB) 0.0 }}billing:tenant:info * 0{{ else }}(sum by(cluster,tenant) (({{ .Values.metrics.egressBytesPerSecond }}) * on(cluster,namespace) group_left(tenant) billing:namespace_tenant:info) * 3600 / 1073741824 * {{ .Values.pricing.egressGiB }}) and on(cluster,tenant) billing:membership_complete:info and on(cluster) (min by(cluster) (up{ {{ .Values.metrics.networkHealthSelector }} }) == 1){{ end }}
+        labels: {"component": "egress"}
+      - record: tenant:billing_total_hourly:rate
+        expr: >-
+          sum by(cluster,tenant,currency) (tenant:billing_component_hourly:rate) and on(cluster,tenant,currency) (count by(cluster,tenant,currency) (tenant:billing_component_hourly:rate) == 7)
+      - record: tenant:billing_complete:info
+        expr: >-
+          (tenant:billing_tenant:info and on(cluster,tenant,currency) tenant:billing_total_hourly:rate) or on(cluster,tenant,currency) (tenant:billing_tenant:info * 0)
+      - record: tenant:billing_cost:sum
+        expr: >-
+          tenant:billing_component_hourly:rate / 60
+      - record: tenant:billing_total_cost:sum
+        expr: >-
+          tenant:billing_total_hourly:rate / 60
+      - record: tenant:billing_monthly_projection
+        expr: >-
+          tenant:billing_total_hourly:rate * scalar(billing:month_hours)
+      - record: tenant:billing_quota_detail
+        expr: >-
+          billing:quota_allocated_units
+        labels: {"field": "Assigned units"}
+      - record: tenant:billing_quota_detail
+        expr: >-
+          billing:quota_used_units
+        labels: {"field": "Used units"}
+      - record: tenant:billing_quota_detail
+        expr: >-
+          billing:quota_unit_price
+        labels: {"field": "Monthly unit price"}
+      - record: tenant:billing_quota_detail
+        expr: >-
+          billing:quota_monthly_cost
+        labels: {"field": "Monthly cost"}

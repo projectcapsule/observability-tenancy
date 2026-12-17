@@ -8,6 +8,10 @@ when the annotation is absent. Ingestion requires one resolved org; conflicting
 label/annotation values and multi-org annotations are rejected. Namespace/account
 selectors remain labels under `observability.addons.projectcapsule.dev/`.
 
+Optional `config.tenant.capsuleTenantLabel` routing resolves namespace-less metrics
+through watched Capsule Tenant metadata, including tenants with no namespaces.
+Namespace routing stays authoritative. See the [billing guide](../../docs/content/docs/metrics/billing.md).
+
 ## Installation
 
 From the repository root, adapt the example backend and namespace selector,

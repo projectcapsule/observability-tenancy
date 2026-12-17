@@ -24,6 +24,11 @@ rules:
     - list
     - watch
     - get
+{{- if .Values.config.tenant.capsuleTenantLabel }}
+- apiGroups: [capsule.clastix.io]
+  resources: [tenants]
+  verbs: [get, list, watch]
+{{- end }}
 {{- if .Values.config.serviceAccountAuth.enabled }}
 - apiGroups: [authentication.k8s.io]
   resources: [tokenreviews]

@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strings"
 
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
@@ -105,7 +104,7 @@ func ValidOrganizationID(org string) bool {
 }
 
 // GetAdditionalAnnotations extracts additional labels from namespace annotations.
-func GetAdditionalAnnotations(namespace *corev1.Namespace) map[string]string {
+func GetAdditionalAnnotations(namespace metav1.Object) map[string]string {
 	result := make(map[string]string)
 
 	// Apply the canonical prefix last for deterministic precedence during migration.

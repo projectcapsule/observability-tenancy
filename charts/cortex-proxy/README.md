@@ -8,6 +8,10 @@ when the annotation is absent. Ingestion requires one resolved org; conflicting
 label/annotation values and multi-org annotations are rejected. Namespace/account
 selectors remain labels under `observability.addons.projectcapsule.dev/`.
 
+Optional `config.tenant.capsuleTenantLabel` routing resolves namespace-less metrics
+through watched Capsule Tenant metadata, including tenants with no namespaces.
+Namespace routing stays authoritative. See the [billing guide](../../docs/content/docs/metrics/billing.md).
+
 ## Installation
 
 From the repository root, adapt the example backend and namespace selector,
@@ -96,12 +100,14 @@ The following Values are available for this chart.
 | config.serviceAccountAuth.enabled | bool | `false` | Require a verified ServiceAccount in a selected namespace with matching account labels; scope writes to that namespace's org. False preserves existing trusted-collector behavior. |
 | config.serviceAccountAuth.serviceAccountSelector | string | `"observability.addons.projectcapsule.dev/write=true"` | Nonempty ServiceAccount label selector for opt-in writers. Namespace selection reuses config.selector. |
 | config.tenant.acceptAll | bool | `false` | Enable if you want all metrics from Prometheus to be accepted with a 204 HTTP code regardless of the response from Cortex. This can lose metrics if Cortex is throwing rejections. |
+| config.tenant.capsuleTenantLabel | string | `""` | Opt-in label containing a Capsule Tenant name. Used only when namespace routing labels are absent or empty; resolves platform-controlled Tenant org metadata. |
 | config.tenant.default | string | `""` | Which tenant ID to use if the label is missing in any of the timeseries If this is not set or empty then the write request with missing tenant label will be rejected with HTTP code 400 |
 | config.tenant.header | string | `"X-Scope-OrgID"` | To which header to add the tenant ID |
 | config.tenant.labelRemove | bool | `false` | Whether to remove the tenant label from the request |
 | config.tenant.labels | list | `[]` | List of labels examined for tenant information. If set takes precedent over `label` |
 | config.tenant.prefix | string | `""` | Optional hard-coded prefix with delimeter for all tenant values. Delimeters allowed for use: https://grafana.com/docs/mimir/latest/configure/about-tenant-ids/ |
 | config.tenant.prefixPreferSource | bool | `false` | If true will use the tenant ID of the inbound request as the prefix of the new tenant id. Will be automatically suffixed with a `-` character. Example:   Prometheus forwards metrics with `X-Scope-OrgID: Prom-A` set in the inbound request.   This would result in the tenant prefix being set to `Prom-A-`. |
+| config.tenant.setCapsuleTenantAsDefault | bool | `false` | Explicitly allow the Capsule Tenant name as its org when no org metadata exists. Unknown Tenants still fail closed. |
 | config.tenant.setHeader | bool | `true` | Whether to set the HTTP header (Header above) with the tenant ID. If false, no header will be set. Useful when you just want to aggregate the tenant as label to the data set. |
 | config.tenant.setNamespaceAsDefault | bool | `false` | This has priority over the `default` tenant ID. |
 | config.tenant.tenantLabel | string | `""` | Set this value to add the evaluated tenant as label on the data set. If empty, no label is added |

@@ -29,6 +29,7 @@ includes:
   helm: {taskfile: ./taskfiles/helm.yml}
   e2e: {taskfile: ./taskfiles/e2e.yml}
   docs: {taskfile: ./taskfiles/docs.yml}
+  billing: {taskfile: ./taskfiles/billing.yml}
 tasks:
   default:
     desc: List available tasks.

@@ -85,3 +85,12 @@ tasks:
         flags=()
         if helm version --short | grep -q '^v4[.]'; then flags+=(--verify=false); fi
         helm plugin install https://github.com/losisin/helm-values-schema-json.git --version v2.6.1 "${flags[@]}"
+  promtool:
+    desc: Install the pinned Prometheus rule validator, or use PROMTOOL.
+    vars:
+      PROMTOOL: '{{.PROMTOOL | default (printf "%s/promtool" .LOCALBIN)}}'
+    status:
+      - 'test -x "{{.PROMTOOL}}" && ("{{.PROMTOOL}}" --version 2>&1 | grep -Fq 3.15.0 || go version -m "{{.PROMTOOL}}" | grep -Fq v0.315.0)'
+    cmds:
+      - mkdir -p '{{.LOCALBIN}}'
+      - GOBIN='{{.LOCALBIN}}' go install github.com/prometheus/prometheus/cmd/promtool@v0.315.0

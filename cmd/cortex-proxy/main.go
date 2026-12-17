@@ -5,6 +5,7 @@ import (
 	"os"
 
 	_ "github.com/KimMachineGun/automemlimit"
+	capsulev1beta2 "github.com/projectcapsule/capsule/api/v1beta2"
 	_ "go.uber.org/automaxprocs"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/peak-scale/observability-tenancy/internal/config"
 	"github.com/peak-scale/observability-tenancy/internal/controllers/namespace"
+	capsuletenant "github.com/peak-scale/observability-tenancy/internal/controllers/tenant"
 	"github.com/peak-scale/observability-tenancy/internal/handlers/processors/cortex"
 	"github.com/peak-scale/observability-tenancy/internal/metrics"
 	"github.com/peak-scale/observability-tenancy/internal/stores"
@@ -69,6 +71,10 @@ func main() {
 	if err != nil {
 		setupLog.Error(err, "unable to load config")
 		os.Exit(1)
+	}
+
+	if cfg.Tenant.CapsuleTenantLabel != "" {
+		utilruntime.Must(capsulev1beta2.AddToScheme(scheme))
 	}
 
 	serviceAccountFlags.Apply(flag.CommandLine, cfg)
@@ -127,6 +133,19 @@ func main() {
 	if err = namespaces.SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to set up namespace controller")
 		os.Exit(1)
+	}
+
+	if cfg.Tenant.CapsuleTenantLabel != "" {
+		tenants := &capsuletenant.StoreController{Client: mgr.GetClient(), Store: store, Config: cfg.Tenant, Selector: cfg.Selector}
+		if err := tenants.Init(ctx, directClient); err != nil {
+			setupLog.Error(err, "unable to initialize Capsule Tenant mappings")
+			os.Exit(1)
+		}
+
+		if err := tenants.SetupWithManager(mgr); err != nil {
+			setupLog.Error(err, "unable to watch Capsule Tenants")
+			os.Exit(1)
+		}
 	}
 
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

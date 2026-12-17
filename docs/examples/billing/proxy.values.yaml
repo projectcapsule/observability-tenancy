@@ -1,0 +1,9 @@
+config:
+  tenant:
+    labels: [namespace]
+    capsuleTenantLabel: tenant
+    # Keep false when using explicit Tenant org metadata. Enable only when
+    # Capsule Tenant names are also the intended backend org IDs.
+    setCapsuleTenantAsDefault: false
+    labelRemove: false
+    acceptAll: false

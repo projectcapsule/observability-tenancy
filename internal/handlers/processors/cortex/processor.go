@@ -68,10 +68,23 @@ func createTenantRequests(h *handler.Handler, req *fh.Request, wr *prompb.WriteR
 }
 
 func processTimeseries(h *handler.Handler, resolver *handler.TenantResolver, ts *prompb.TimeSeries) (string, error) {
-	var namespace, namespaceLabel string
+	var (
+		namespace, namespaceLabel string
+		capsuleTenant             string
+	)
+
+	capsuleLabelSeen := false
 
 	debug := h.Log.V(5)
 	for _, l := range ts.Labels {
+		if h.Config.Tenant.CapsuleTenantLabel != "" && l.Name == h.Config.Tenant.CapsuleTenantLabel {
+			if capsuleLabelSeen && capsuleTenant != l.Value {
+				return "", fmt.Errorf("conflicting Capsule Tenant routing labels")
+			}
+
+			capsuleTenant, capsuleLabelSeen = l.Value, true
+		}
+
 		for _, configuredLabel := range h.Config.Tenant.Labels {
 			if l.Name == configuredLabel {
 				if debug.Enabled() {
@@ -85,7 +98,17 @@ func processTimeseries(h *handler.Handler, resolver *handler.TenantResolver, ts 
 		}
 	}
 
-	tenant, err := resolver.Resolve(namespace)
+	var (
+		tenant handler.ResolvedTenant
+		err    error
+	)
+	if namespace == "" && capsuleLabelSeen {
+		tenant, err = resolver.ResolveCapsule(capsuleTenant)
+		namespaceLabel = h.Config.Tenant.CapsuleTenantLabel
+	} else {
+		tenant, err = resolver.Resolve(namespace)
+	}
+
 	if err != nil {
 		return "", err
 	}

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: capsule-billing
+description: Tenant cost estimates from Capsule and standard Kubernetes metrics using Prometheus recording rules.
+type: application
+version: 0.0.0
+appVersion: v3.15.0
+icon: https://raw.githubusercontent.com/projectcapsule/capsule/main/assets/logo/capsule_small.png
+home: https://github.com/projectcapsule/observability-tenancy
+keywords: [capsule, prometheus, billing, multi-tenancy]

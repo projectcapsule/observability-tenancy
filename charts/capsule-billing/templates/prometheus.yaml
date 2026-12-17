@@ -1,0 +1,144 @@
+{{- if .Values.prometheus.enabled }}
+{{- $url := required "prometheus.remoteWriteURL is required" .Values.prometheus.remoteWriteURL }}
+{{- if not .Values.prometheus.scrapeConfigs }}{{ fail "prometheus.scrapeConfigs must include Capsule, usage and inventory sources" }}{{ end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+rules:
+- apiGroups: [""]
+  resources: [nodes, services, endpoints, pods]
+  verbs: [get, list, watch]
+- apiGroups: [""]
+  resources: [nodes/metrics]
+  verbs: [get]
+- nonResourceURLs: [/metrics]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+subjects:
+- kind: ServiceAccount
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Release.Name }}-scrapes
+type: Opaque
+stringData:
+  scrapes.yaml: |
+    {{- $jobs := deepCopy .Values.prometheus.scrapeConfigs -}}
+    {{- range $job := $jobs -}}
+    {{- $_ := set $job "honor_labels" false -}}
+    {{- if $.Values.cluster -}}
+    {{- $relabels := default list $job.relabel_configs -}}
+    {{- $_ := set $job "relabel_configs" (append $relabels (dict "target_label" "cluster" "replacement" $.Values.cluster)) -}}
+    {{- end -}}
+    {{- end -}}
+    {{- toYaml $jobs | nindent 4 }}
+---
+# This private evaluator can see multiple tenants' inputs. Only tenant-labelled
+# aggregate recording results leave it. A single replica prevents duplicate
+# billing samples; use an explicitly designed HA/dedup strategy before scaling.
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  image: {{ .Values.prometheus.image | quote }}
+  version: {{ .Values.prometheus.version | quote }}
+  replicas: 1
+  serviceAccountName: {{ .Release.Name }}
+  evaluationInterval: 1m
+  scrapeInterval: 15s
+  retention: 6h
+  enableAdminAPI: false
+  podMetadata:
+    labels:
+      capsule-billing-private: {{ .Release.Name }}
+  ruleSelector:
+    matchLabels:
+      app.kubernetes.io/name: capsule-billing
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  ruleNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: {{ .Release.Namespace }}
+  serviceMonitorSelector:
+    matchLabels: {capsule-billing-private: {{ .Release.Name }}}
+  podMonitorSelector:
+    matchLabels: {capsule-billing-private: {{ .Release.Name }}}
+  probeSelector:
+    matchLabels: {capsule-billing-private: {{ .Release.Name }}}
+  scrapeConfigSelector:
+    matchLabels: {capsule-billing-private: {{ .Release.Name }}}
+  additionalScrapeConfigs:
+    name: {{ .Release.Name }}-scrapes
+    key: scrapes.yaml
+  storage:
+    volumeClaimTemplate:
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.prometheus.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.prometheus.storage }}
+  resources:
+    {{- toYaml .Values.prometheus.resources | nindent 4 }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 2000
+    fsGroup: 2000
+    seccompProfile: {type: RuntimeDefault}
+  remoteWrite:
+  - url: {{ $url | quote }}
+    writeRelabelConfigs:
+    - sourceLabels: [__name__, tenant]
+      regex: 'tenant:billing_.*;.+'
+      action: keep
+    - regex: prometheus|prometheus_replica
+      action: labeldrop
+    queueConfig:
+      capacity: 10000
+      maxShards: 4
+      sampleAgeLimit: 10m
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector:
+    prometheus: {{ .Release.Name }}
+  ports:
+  - name: http
+    port: 9090
+    targetPort: web
+---
+# Tenant Grafana datasources query their backend org, never this private store.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-private
+spec:
+  podSelector:
+    matchLabels:
+      capsule-billing-private: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress: []
+{{- end }}

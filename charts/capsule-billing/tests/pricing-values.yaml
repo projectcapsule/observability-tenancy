@@ -1,0 +1,16 @@
+cluster: test
+pricing:
+  tenantMonthly: 744
+  namespaceMonthly: 372
+  cpuCoreHour: 2
+  memoryGiBHour: 3
+  resources:
+    limits.cpu: {monthly: 10, unitSize: 1, unit: cores}
+    cpu: {monthly: 10, unitSize: 1, unit: cores}
+    custom/widgets: {monthly: 2, unitSize: 1, unit: widgets}
+    custom/global-widgets: {monthly: 3, unitSize: 1, unit: widgets}
+quotaAssignments:
+- {system: GlobalCustomQuota, quota: global-widgets, tenant: solar, fraction: 1}
+- {system: GlobalResourceQuota, quota: shared, tenant: solar, fraction: 0.5}
+- {system: GlobalResourceQuota, quota: shared, tenant: lunar, fraction: 0.5}
+- {system: GlobalResourceQuota, quota: empty-compute, tenant: empty, fraction: 1}

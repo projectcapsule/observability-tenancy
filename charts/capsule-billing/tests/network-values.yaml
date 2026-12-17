@@ -1,0 +1,5 @@
+cluster: test
+pricing: {ingressGiB: 2, egressGiB: 3}
+metrics:
+  ingressBytesPerSecond: example_boundary_ingress_bytes_per_second
+  egressBytesPerSecond: example_boundary_egress_bytes_per_second

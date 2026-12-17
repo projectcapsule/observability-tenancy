@@ -1,0 +1,41 @@
+{{- if .Values.dashboard.enabled }}
+{{- $model := fromJson (replace "__CURRENCY__" .Values.pricing.currency (replace "__DATASOURCE_UID__" .Values.dashboard.datasourceUID (.Files.Get "files/dashboard.json"))) -}}
+{{- $_ := set $model "uid" .Values.dashboard.uid -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+data:
+  billing.json: |
+    {{- toPrettyJson $model | nindent 4 }}
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaFolder
+metadata:
+  name: {{ .Release.Name }}-folder
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  uid: {{ .Values.dashboard.folderUID | quote }}
+  title: {{ .Values.dashboard.folderTitle | quote }}
+  instanceSelector:
+    {{- toYaml .Values.dashboard.instanceSelector | nindent 4 }}
+  allowCrossNamespaceImport: false
+---
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  uid: {{ .Values.dashboard.uid | quote }}
+  folderUID: {{ .Values.dashboard.folderUID | quote }}
+  instanceSelector:
+    {{- toYaml .Values.dashboard.instanceSelector | nindent 4 }}
+  allowCrossNamespaceImport: false
+  resyncPeriod: 1m
+  configMapRef:
+    name: {{ .Release.Name }}-dashboard
+    key: billing.json
+{{- end }}

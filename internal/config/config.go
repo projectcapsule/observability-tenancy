@@ -47,14 +47,16 @@ type Backend struct {
 }
 
 type TenantConfig struct {
-	Labels                []string `yaml:"labels"`
-	SetNamespaceAsDefault bool     `default:"false"         yaml:"setNamespaceAsDefault"`
-	Prefix                string   `yaml:"prefix"`
-	PrefixPreferSource    bool     `default:"false"         yaml:"prefixPreferSource"`
-	LabelRemove           bool     `default:"false"         yaml:"labelRemove"`
-	Header                string   `default:"X-Scope-OrgID" yaml:"header"`
-	SetHeader             bool     `default:"true"          yaml:"setHeader"`
-	TenantLabel           string   `yaml:"tenantLabel"`
+	CapsuleTenantLabel        string   `yaml:"capsuleTenantLabel"`
+	SetCapsuleTenantAsDefault bool     `yaml:"setCapsuleTenantAsDefault"`
+	Labels                    []string `yaml:"labels"`
+	SetNamespaceAsDefault     bool     `default:"false"                  yaml:"setNamespaceAsDefault"`
+	Prefix                    string   `yaml:"prefix"`
+	PrefixPreferSource        bool     `default:"false"                  yaml:"prefixPreferSource"`
+	LabelRemove               bool     `default:"false"                  yaml:"labelRemove"`
+	Header                    string   `default:"X-Scope-OrgID"          yaml:"header"`
+	SetHeader                 bool     `default:"true"                   yaml:"setHeader"`
+	TenantLabel               string   `yaml:"tenantLabel"`
 
 	Default   string `yaml:"default"`
 	AcceptAll bool   `default:"true" yaml:"acceptAll"`
@@ -101,6 +103,12 @@ func Load(file string) (*Config, error) {
 	// Default to the Label if list is empty
 	if len(cfg.Tenant.Labels) == 0 {
 		cfg.Tenant.Labels = append(cfg.Tenant.Labels, "__tenant__")
+	}
+
+	for _, label := range cfg.Tenant.Labels {
+		if label != "" && label == cfg.Tenant.CapsuleTenantLabel {
+			return nil, fmt.Errorf("capsuleTenantLabel must differ from namespace routing labels")
+		}
 	}
 
 	if cfg.MaxConnsPerHost == 0 {

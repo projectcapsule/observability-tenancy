@@ -1,0 +1,17 @@
+# capsule-billing
+
+Tenant cost estimates from Capsule and standard Kubernetes metrics using native
+Prometheus recording rules. Optional private evaluator and tenant Grafana dashboard.
+All prices default to zero.
+
+See the [billing guide](../../docs/content/docs/metrics/billing.md) for inputs,
+pricing periods, shared quota allocations, isolation and accounting limitations.
+Adapt [example values](../../docs/examples/billing/values.yaml) to the installation.
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+{{- range .Values }}
+| {{ .Key }} | {{ .Type }} | {{ if .Default }}{{ .Default }}{{ else }}{{ .AutoDefault }}{{ end }} | {{ if .Description }}{{ .Description }}{{ else }}{{ .AutoDescription }}{{ end }} |
+{{- end }}

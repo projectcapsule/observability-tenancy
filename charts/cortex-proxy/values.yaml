@@ -59,6 +59,10 @@ config:
     serviceAccountSelector: observability.addons.projectcapsule.dev/write=true
   # Tenant Properties
   tenant:
+    # -- Opt-in label containing a Capsule Tenant name. Used only when namespace routing labels are absent or empty; resolves platform-controlled Tenant org metadata.
+    capsuleTenantLabel: ""
+    # -- Explicitly allow the Capsule Tenant name as its org when no org metadata exists. Unknown Tenants still fail closed.
+    setCapsuleTenantAsDefault: false
     # -- List of labels examined for tenant information. If set takes precedent over `label`
     labels: []
     # -- Optional hard-coded prefix with delimeter for all tenant values.

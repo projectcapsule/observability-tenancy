@@ -30,11 +30,16 @@ type ResolvedTenant struct {
 
 // TenantResolver caches immutable namespace mappings for one incoming batch.
 // It belongs to the grouping goroutine and must not be shared between requests.
+type tenantKey struct {
+	capsule bool
+	name    string
+}
+
 type TenantResolver struct {
 	config *config.TenantConfig
 	store  *stores.NamespaceStore
 	prefix string
-	cache  map[string]ResolvedTenant
+	cache  map[tenantKey]ResolvedTenant
 }
 
 func NewTenantResolver(h *Handler, req *fh.Request) *TenantResolver {
@@ -49,12 +54,13 @@ func NewTenantResolver(h *Handler, req *fh.Request) *TenantResolver {
 		config: h.Config.Tenant,
 		store:  h.Store,
 		prefix: prefix,
-		cache:  make(map[string]ResolvedTenant),
+		cache:  make(map[tenantKey]ResolvedTenant),
 	}
 }
 
 func (r *TenantResolver) Resolve(namespace string) (ResolvedTenant, error) {
-	if tenant, ok := r.cache[namespace]; ok {
+	key := tenantKey{name: namespace}
+	if tenant, ok := r.cache[key]; ok {
 		return tenant, nil
 	}
 
@@ -71,7 +77,30 @@ func (r *TenantResolver) Resolve(namespace string) (ResolvedTenant, error) {
 	}
 
 	tenant.ID = r.prefix + tenant.ID
-	r.cache[namespace] = tenant
+	r.cache[key] = tenant
+
+	return tenant, nil
+}
+
+// ResolveCapsule never uses the namespace/default-org fallback: an unknown or
+// invalid Tenant must not silently send billing records to another organisation.
+func (r *TenantResolver) ResolveCapsule(name string) (ResolvedTenant, error) {
+	key := tenantKey{capsule: true, name: name}
+	if tenant, ok := r.cache[key]; ok {
+		return tenant, nil
+	}
+
+	mapping := r.store.GetTenantOrg(name)
+	if mapping == nil {
+		return ResolvedTenant{}, fmt.Errorf("no organisation assigned for Capsule Tenant %q", name)
+	}
+
+	if mapping.Error != nil {
+		return ResolvedTenant{}, mapping.Error
+	}
+
+	tenant := ResolvedTenant{ID: r.prefix + mapping.Organisation, Labels: mapping.Labels}
+	r.cache[key] = tenant
 
 	return tenant, nil
 }

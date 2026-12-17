@@ -150,6 +150,10 @@
                             "description": "Enable if you want all metrics from Prometheus to be accepted with a 204 HTTP code regardless of the response from Cortex. This can lose metrics if Cortex is throwing rejections.",
                             "type": "boolean"
                         },
+                        "capsuleTenantLabel": {
+                            "description": "Opt-in label containing a Capsule Tenant name. Used only when namespace routing labels are absent or empty; resolves platform-controlled Tenant org metadata.",
+                            "type": "string"
+                        },
                         "default": {
                             "description": "Which tenant ID to use if the label is missing in any of the timeseries If this is not set or empty then the write request with missing tenant label will be rejected with HTTP code 400",
                             "type": "string"
@@ -172,6 +176,10 @@
                         },
                         "prefixPreferSource": {
                             "description": "If true will use the tenant ID of the inbound request as the prefix of the new tenant id. Will be automatically suffixed with a `-` character. Example: Prometheus forwards metrics with `X-Scope-OrgID: Prom-A` set in the inbound request. This would result in the tenant prefix being set to `Prom-A-`.",
+                            "type": "boolean"
+                        },
+                        "setCapsuleTenantAsDefault": {
+                            "description": "Explicitly allow the Capsule Tenant name as its org when no org metadata exists. Unknown Tenants still fail closed.",
                             "type": "boolean"
                         },
                         "setHeader": {

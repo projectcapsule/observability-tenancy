@@ -1,0 +1,27 @@
+rule_files: [billing.rules.yaml]
+evaluation_interval: 1m
+tests:
+- name: explicit boundary GiB conversion and healthy meter
+  interval: 15s
+  input_series:
+  - {series: 'up{cluster="test",billing_source="capsule"}', values: '1+0x20'}
+  - {series: 'up{cluster="test",billing_source="network"}', values: '1+0x20'}
+  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="solar"}', values: '1+0x20'}
+  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}', values: '1+0x20'}
+  - {series: 'example_boundary_ingress_bytes_per_second{cluster="test",namespace="s1"}', values: '1073741824+0x20'}
+  - {series: 'example_boundary_egress_bytes_per_second{cluster="test",namespace="s1"}', values: '2147483648+0x20'}
+  promql_expr_test:
+  - expr: tenant:billing_total_hourly:rate
+    eval_time: 3m
+    exp_samples:
+    - {labels: 'tenant:billing_total_hourly:rate{cluster="test",tenant="solar",currency="USD"}', value: 28800}
+- name: pod network counters cannot substitute for a missing boundary meter
+  interval: 15s
+  input_series:
+  - {series: 'up{cluster="test",billing_source="capsule"}', values: '1+0x20'}
+  - {series: 'up{cluster="test",billing_source="network"}', values: '0+0x20'}
+  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="solar"}', values: '1+0x20'}
+  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}', values: '1+0x20'}
+  - {series: 'container_network_receive_bytes_total{cluster="test",namespace="s1",pod="a",interface="eth0"}', values: '0+1073741824x20'}
+  promql_expr_test:
+  - {expr: tenant:billing_total_hourly:rate, eval_time: 3m, exp_samples: []}

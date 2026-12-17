@@ -1,0 +1,52 @@
+# Change cluster and source addresses to match the installation. Prices are
+# deliberately zero; setting them is an explicit provider policy decision.
+cluster: example
+pricing:
+  currency: USD
+  tenantMonthly: 0
+  namespaceMonthly: 0
+  cpuCoreHour: 0
+  memoryGiBHour: 0
+  ingressGiB: 0
+  egressGiB: 0
+prometheus:
+  enabled: true
+  remoteWriteURL: http://cortex-proxy.monitoring.svc:8080/push
+  scrapeConfigs:
+  - job_name: billing-capsule
+    kubernetes_sd_configs:
+    - role: endpoints
+      namespaces: {names: [capsule-system]}
+    relabel_configs:
+    - {source_labels: [__meta_kubernetes_service_label_app_kubernetes_io_name], regex: capsule, action: keep}
+    - {source_labels: [__meta_kubernetes_endpoint_port_name], regex: metrics, action: keep}
+    - {target_label: billing_source, replacement: capsule}
+    metric_relabel_configs:
+    - {source_labels: [__name__], regex: 'capsule_(tenant_.*|global_resource_quota_.*|global_custom_quota_.*|custom_quota_.*|pool_.*)', action: keep}
+  - job_name: billing-kubelet
+    scheme: https
+    authorization:
+      type: Bearer
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+      insecure_skip_verify: true
+    metrics_path: /metrics/cadvisor
+    kubernetes_sd_configs:
+    - {role: node}
+    relabel_configs:
+    - {target_label: billing_source, replacement: usage}
+    metric_relabel_configs:
+    - {source_labels: [__name__], regex: 'container_cpu_usage_seconds_total|container_memory_working_set_bytes', action: keep}
+    - {source_labels: [namespace], regex: '.+', action: keep}
+  - job_name: billing-inventory
+    static_configs:
+    - targets: [kube-state-metrics.monitoring.svc:8080]
+      labels: {billing_source: inventory}
+    metric_relabel_configs:
+    - {source_labels: [__name__], regex: 'kube_pod_(init_)?container_status_running', action: keep}
+dashboard:
+  enabled: true
+  datasourceUID: metrics
+  instanceSelector:
+    matchLabels: {capsule-billing: enabled}

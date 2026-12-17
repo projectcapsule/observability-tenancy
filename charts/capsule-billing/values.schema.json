@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "pricing": {
+      "type": "object",
+      "properties": {
+        "tenantMonthly": {
+          "type": "number",
+          "minimum": 0
+        },
+        "namespaceMonthly": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cpuCoreHour": {
+          "type": "number",
+          "minimum": 0
+        },
+        "memoryGiBHour": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ingressGiB": {
+          "type": "number",
+          "minimum": 0
+        },
+        "egressGiB": {
+          "type": "number",
+          "minimum": 0
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "monthly",
+              "unitSize",
+              "unit"
+            ],
+            "properties": {
+              "monthly": {
+                "type": "number",
+                "minimum": 0
+              },
+              "unitSize": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    "quotaAssignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "system",
+          "quota",
+          "tenant",
+          "fraction"
+        ],
+        "properties": {
+          "system": {
+            "enum": [
+              "GlobalResourceQuota",
+              "GlobalCustomQuota",
+              "ResourcePool"
+            ]
+          },
+          "quota": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tenant": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  }
+}
