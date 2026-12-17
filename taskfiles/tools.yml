@@ -86,11 +86,24 @@ tasks:
         if helm version --short | grep -q '^v4[.]'; then flags+=(--verify=false); fi
         helm plugin install https://github.com/losisin/helm-values-schema-json.git --version v2.6.1 "${flags[@]}"
   promtool:
-    desc: Install the pinned Prometheus rule validator, or use PROMTOOL.
+    desc: Install the checksummed native promtool v3.15.0 release, or use PROMTOOL.
     vars:
       PROMTOOL: '{{.PROMTOOL | default (printf "%s/promtool" .LOCALBIN)}}'
     status:
-      - 'test -x "{{.PROMTOOL}}" && ("{{.PROMTOOL}}" --version 2>&1 | grep -Fq 3.15.0 || go version -m "{{.PROMTOOL}}" | grep -Fq v0.315.0)'
+      - 'test -x "{{.PROMTOOL}}" && "{{.PROMTOOL}}" --version 2>&1 | grep -Fq 3.15.0'
     cmds:
       - mkdir -p '{{.LOCALBIN}}'
-      - GOBIN='{{.LOCALBIN}}' go install github.com/prometheus/prometheus/cmd/promtool@v0.315.0
+      - |
+        set -euo pipefail
+        scratch=$(mktemp -d)
+        trap 'rm -rf "$scratch"' EXIT
+        platform="$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
+        archive="prometheus-3.15.0.$platform.tar.gz"
+        release=https://github.com/prometheus/prometheus/releases/download/v3.15.0
+        curl -fsSL "$release/$archive" -o "$scratch/$archive"
+        curl -fsSL "$release/sha256sums.txt" -o "$scratch/sha256sums.txt"
+        awk -v archive="$archive" '$2 == archive {print}' "$scratch/sha256sums.txt" > "$scratch/checksum"
+        test -s "$scratch/checksum"
+        (cd "$scratch" && shasum -a 256 --check checksum)
+        tar -xzf "$scratch/$archive" -C "$scratch" "prometheus-3.15.0.$platform/promtool"
+        mv "$scratch/prometheus-3.15.0.$platform/promtool" '{{.PROMTOOL}}'
