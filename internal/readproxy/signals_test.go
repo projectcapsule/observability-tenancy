@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func documentedSignalConfig(t *testing.T, filename string) Config {
