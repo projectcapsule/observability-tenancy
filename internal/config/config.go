@@ -9,7 +9,7 @@ import (
 	"github.com/creasty/defaults"
 	"github.com/pkg/errors"
 	fhu "github.com/valyala/fasthttp/fasthttputil"
-	"go.yaml.in/yaml/v2"
+	"go.yaml.in/yaml/v4"
 )
 
 const (
