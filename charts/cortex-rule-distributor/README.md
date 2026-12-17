@@ -49,6 +49,7 @@ using the new name with a released tag.
 | resources.limits.memory | string | `"256Mi"` |  |
 | resources.requests.cpu | string | `"50m"` |  |
 | resources.requests.memory | string | `"128Mi"` |  |
+| revisionHistoryLimit | int | `nil` | Number of old ReplicaSets to retain for rollbacks. If unset, the Kubernetes default (10) applies; 0 retains none. |
 | ruler.apiPath | string | `"/api/v1/rules"` | Cortex default. Set /prometheus/config/v1/rules for Mimir. |
 | ruler.url | string | `"http://cortex-ruler.monitoring.svc.cluster.local:8080"` | Required trusted backend root URL, excluding the rule API path. |
 | securityContext.allowPrivilegeEscalation | bool | `false` |  |
