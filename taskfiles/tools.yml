@@ -93,4 +93,4 @@ tasks:
       - 'test -x "{{.PROMTOOL}}" && ("{{.PROMTOOL}}" --version 2>&1 | grep -Fq 3.15.0 || go version -m "{{.PROMTOOL}}" | grep -Fq v0.315.0)'
     cmds:
       - mkdir -p '{{.LOCALBIN}}'
-      - GOBIN='{{.LOCALBIN}}' go install github.com/prometheus/prometheus/cmd/promtool@v0.315.0
+      - GOBIN='{{.LOCALBIN}}' go install github.com/prometheus/prometheus/cmd/promtool@v3.16.0
