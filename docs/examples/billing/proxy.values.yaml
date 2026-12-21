@@ -1,9 +1,15 @@
 config:
+  metricRoutes:
+  - match: '"tenant" in labels && labels["tenant"] != ""'
+    capsuleTenant: 'labels["tenant"]'
+  - match: '"tenant" in labels && labels["tenant"] != ""'
+    organization: '"infrastructure"'
   tenant:
     labels: [namespace]
-    capsuleTenantLabel: tenant
     # Keep false when using explicit Tenant org metadata. Enable only when
     # Capsule Tenant names are also the intended backend org IDs.
     setCapsuleTenantAsDefault: false
+    # Preserve the original tenant label on all aggregate billing records.
+    tenantLabel: ""
     labelRemove: false
     acceptAll: false

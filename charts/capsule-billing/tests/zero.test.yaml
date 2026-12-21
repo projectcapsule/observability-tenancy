@@ -1,24 +1,24 @@
 rule_files: [billing.rules.yaml]
 evaluation_interval: 1m
 tests:
-- name: optional zero prices need no usage or network meter
+- name: zero prices need only Capsule inventory
   interval: 15s
   input_series:
   - {series: 'up{cluster="test",billing_source="capsule"}', values: '1+0x20'}
   - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="empty"}', values: '0+0x20'}
   promql_expr_test:
-  - expr: tenant:billing_total_hourly:rate
+  - expr: capsule:billing:total_hourly:rate
     eval_time: 3m
     exp_samples:
-    - {labels: 'tenant:billing_total_hourly:rate{cluster="test",tenant="empty",currency="USD"}', value: 0}
-  - expr: tenant:billing_complete:info
+    - {labels: 'capsule:billing:total_hourly:rate{cluster="test",tenant="empty",currency="USD"}', value: 0}
+  - expr: capsule:billing:complete:info
     eval_time: 3m
     exp_samples:
-    - {labels: 'tenant:billing_complete:info{cluster="test",tenant="empty",currency="USD"}', value: 1}
+    - {labels: 'capsule:billing:complete:info{cluster="test",tenant="empty",currency="USD"}', value: 1}
 - name: missing Capsule inventory is unavailable, not a zero bill
   interval: 15s
   input_series:
   - {series: 'up{cluster="test",billing_source="capsule"}', values: '0+0x20'}
   - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="empty"}', values: '0+0x20'}
   promql_expr_test:
-  - {expr: tenant:billing_total_hourly:rate, eval_time: 3m, exp_samples: []}
+  - {expr: capsule:billing:total_hourly:rate, eval_time: 3m, exp_samples: []}

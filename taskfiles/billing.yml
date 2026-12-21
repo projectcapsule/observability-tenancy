@@ -3,14 +3,14 @@ vars:
   PROMTOOL: '{{.PROMTOOL | default (printf "%s/promtool" .LOCALBIN)}}'
 tasks:
   test:
-    desc: Validate portable billing rules, pricing math and disabled/missing meters.
+    desc: Validate portable billing rules, pricing math and ordered tariffs and missing quota/metadata inputs.
     cmds:
       - task: :tools:promtool
         vars: {PROMTOOL: '{{.PROMTOOL}}'}
       - |
         scratch=$(mktemp -d)
         trap 'rm -rf "$scratch"' EXIT
-        for profile in zero network pricing; do
+        for profile in zero rules pricing; do
           values=()
           testfile="$profile"
           if [ "$profile" != zero ]; then values=(-f "charts/capsule-billing/tests/$profile-values.yaml"); fi
@@ -21,10 +21,22 @@ tasks:
           "{{.PROMTOOL}}" check rules "$scratch/billing.rules.yaml"
           "{{.PROMTOOL}}" test rules "$scratch/billing.test.yaml"
         done
-        if helm template billing charts/capsule-billing --set pricing.cpuCoreHour=-1 >/dev/null 2>&1; then
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/pricing-values.yaml --set 'pricing.rules[0].resources.requests\.cpu.price=-1' >/dev/null 2>&1; then
           echo 'negative prices must be rejected' >&2; exit 1
         fi
-        if helm template billing charts/capsule-billing --set pricing.ingressGiB=1 >/dev/null 2>&1; then
-          echo 'network pricing requires an explicit boundary meter' >&2; exit 1
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/pricing-values.yaml --set 'pricing.rules[0].tenant.period=year' >/dev/null 2>&1; then
+          echo 'unsupported periods must be rejected' >&2; exit 1
+        fi
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/pricing-values.yaml --set 'pricing.rules[0].tenant.unitSize=0' >/dev/null 2>&1; then
+          echo 'zero unitSize must be rejected' >&2; exit 1
+        fi
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/rules-values.yaml --set 'pricing.rules[1].name=restricted-production' >/dev/null 2>&1; then
+          echo 'duplicate pricing rule names must be rejected' >&2; exit 1
+        fi
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/rules-values.yaml --set 'pricing.rules[1].tenant.price=0' --set 'pricing.rules[1].tenant.period=month' >/dev/null 2>&1; then
+          echo 'namespace rules cannot set Tenant fees' >&2; exit 1
+        fi
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/pricing-values.yaml --set 'pricing.rules[0].match.tenantSelector.matchLabels.environment=prod' >/dev/null 2>&1; then
+          echo 'a final catch-all pricing rule is required' >&2; exit 1
         fi
         :

@@ -1,6 +1,6 @@
 apiVersion: v2
 name: capsule-billing
-description: Tenant cost estimates from Capsule and standard Kubernetes metrics using Prometheus recording rules.
+description: Tenant cost estimates from Capsule quota metrics using Prometheus recording rules.
 type: application
 version: 0.0.0
 appVersion: v3.15.0

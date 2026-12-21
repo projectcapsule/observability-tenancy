@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -32,6 +33,7 @@ type Config struct {
 	MaxDecodedBodySize int           `yaml:"maxDecodedBodySize"`
 	MaxInFlightBytes   int64         `yaml:"maxInFlightBytes"`
 	Tenant             *TenantConfig `yaml:"tenant"`
+	MetricRoutes       []MetricRoute `yaml:"metricRoutes"`
 	PipeIn             *fhu.InmemoryListener
 	PipeOut            *fhu.InmemoryListener
 
@@ -47,7 +49,6 @@ type Backend struct {
 }
 
 type TenantConfig struct {
-	CapsuleTenantLabel        string   `yaml:"capsuleTenantLabel"`
 	SetCapsuleTenantAsDefault bool     `yaml:"setCapsuleTenantAsDefault"`
 	Labels                    []string `yaml:"labels"`
 	SetNamespaceAsDefault     bool     `default:"false"                  yaml:"setNamespaceAsDefault"`
@@ -60,6 +61,19 @@ type TenantConfig struct {
 
 	Default   string `yaml:"default"`
 	AcceptAll bool   `default:"true" yaml:"acceptAll"`
+}
+
+// MetricRoute selects an org directly or resolves Capsule Tenant metadata.
+type MetricRoute struct {
+	Match         string   `yaml:"match"`
+	Organization  string   `yaml:"organization"`
+	CapsuleTenant string   `yaml:"capsuleTenant"`
+	RemoveLabels  []string `yaml:"removeLabels"`
+}
+
+// NeedsTenantLookup keeps Capsule watches/RBAC opt-in for dynamic Tenant targets.
+func (c *Config) NeedsTenantLookup() bool {
+	return slices.ContainsFunc(c.MetricRoutes, func(rule MetricRoute) bool { return rule.CapsuleTenant != "" })
 }
 
 func Load(file string) (*Config, error) {
@@ -103,12 +117,6 @@ func Load(file string) (*Config, error) {
 	// Default to the Label if list is empty
 	if len(cfg.Tenant.Labels) == 0 {
 		cfg.Tenant.Labels = append(cfg.Tenant.Labels, "__tenant__")
-	}
-
-	for _, label := range cfg.Tenant.Labels {
-		if label != "" && label == cfg.Tenant.CapsuleTenantLabel {
-			return nil, fmt.Errorf("capsuleTenantLabel must differ from namespace routing labels")
-		}
 	}
 
 	if cfg.MaxConnsPerHost == 0 {

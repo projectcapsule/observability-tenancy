@@ -57,13 +57,17 @@ config:
     audience: observability-write
     # -- Nonempty ServiceAccount label selector for opt-in writers. Namespace selection reuses config.selector.
     serviceAccountSelector: observability.addons.projectcapsule.dev/write=true
+  # -- Optional CEL routing rules over metric (name) and labels (string map). Each match returns an organization ID or a Capsule Tenant to resolve. Matching rules replace namespace/default routing; no matches preserve the existing fallback.
+  metricRoutes: []
+  # - match: '"cost_center" in labels'
+  #   organization: 'labels["cost_center"]'
+  # - match: '"cost_center" in labels'
+  #   organization: '"infrastructure"'
   # Tenant Properties
   tenant:
-    # -- Opt-in label containing a Capsule Tenant name. Used only when namespace routing labels are absent or empty; resolves platform-controlled Tenant org metadata.
-    capsuleTenantLabel: ""
     # -- Explicitly allow the Capsule Tenant name as its org when no org metadata exists. Unknown Tenants still fail closed.
     setCapsuleTenantAsDefault: false
-    # -- List of labels examined for tenant information. If set takes precedent over `label`
+    # -- Metric labels containing namespace names, used when no CEL routing rule matches.
     labels: []
     # -- Optional hard-coded prefix with delimeter for all tenant values.
     # Delimeters allowed for use:

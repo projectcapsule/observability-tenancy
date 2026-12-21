@@ -161,7 +161,9 @@ var _ = Describe("Processor Forwarding (Cortex)", func() {
 			},
 		}
 
-		proc = NewCortexProcessor(log, cfg, store, metric)
+		var err error
+		proc, err = NewCortexProcessor(log, cfg, store, metric)
+		Expect(err).NotTo(HaveOccurred())
 
 		log.Info("Starting Server")
 		go func() {

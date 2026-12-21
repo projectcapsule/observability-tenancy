@@ -1,4 +1,5 @@
 {{- if .Values.dashboard.enabled }}
+{{- if and (empty .Values.dashboard.instanceSelector.matchLabels) (empty .Values.dashboard.instanceSelector.matchExpressions) }}{{ fail "dashboard.instanceSelector must explicitly select the intended Grafana instances" }}{{ end -}}
 {{- $model := fromJson (replace "__CURRENCY__" .Values.pricing.currency (replace "__DATASOURCE_UID__" .Values.dashboard.datasourceUID (.Files.Get "files/dashboard.json"))) -}}
 {{- $_ := set $model "uid" .Values.dashboard.uid -}}
 apiVersion: v1

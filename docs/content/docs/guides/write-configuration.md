@@ -87,8 +87,12 @@ selector:
   matchLabels:
     env: "prod"
 
+# Cortex only: optional CEL rules over metric and all labels.
+# Each matching rule selects an org. No matches preserve namespace/default routing.
+metricRoutes: []
+
 tenant:
-  # List of labels examined for tenant information.
+  # Namespace labels for Cortex's fallback and Loki's existing routing.
   labels:
     - namespace
     - target_namespace
