@@ -117,7 +117,7 @@ tests:
         exp_samples:
           - labels: '{}'
             value: 5
-      - expr: sum(capsule:billing:quota_detail{system="ResourcePool",field="Used / claimed units"})
+      - expr: sum(capsule:billing:quota_detail{system="ResourcePool",field="Allocated units"})
         eval_time: 5m
         exp_samples:
           - labels: '{}'

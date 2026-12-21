@@ -59,8 +59,10 @@ func TestBillingPrefixDoesNotPublishPrivateIntermediates(t *testing.T) {
 	}{
 		{"capsule:billing:total_cost:sum", "solar", true},
 		{"capsule:billing:namespace_cost:sum", "solar", true},
-		{"capsule:billing:internal:quota_usage", "solar", false},
-		{"capsule:billing:internal:global_quota_usage", "", false},
+		{"capsule:billing:used", "solar", true},
+		{"capsule:billing:internal:usage_raw", "solar", false},
+		{"capsule:billing:internal:quota_allocated", "solar", false},
+		{"capsule:billing:internal:global_quota_allocated", "", false},
 		{"capsule:billing:total_cost:sum", "", false},
 		{"capsule_global_resource_quota_usage", "solar", false},
 	} {

@@ -1,0 +1,142 @@
+rule_files: [billing.rules.yaml]
+evaluation_interval: 1m
+fuzzy_compare: true
+tests:
+- name: allocated and configurable measured sources bill independently, deduplicate replicas, and preserve ten minute consumption
+  interval: 15s
+  input_series:
+  - series: up{cluster="test",billing_source="capsule"}
+    values: 1+0x60
+  - series: up{cluster="test",billing_source="metadata"}
+    values: 1+0x60
+  - series: up{cluster="test",billing_source="usage",instance="node-a"}
+    values: 1+0x60
+  - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+    values: 2+0x60
+  - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="app"}
+    values: 1+0x60
+  - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="empty"}
+    values: 1+0x60
+  - series: kube_namespace_status_phase{cluster="test",namespace="empty",phase="Active"}
+    values: 1+0x60
+  - series: kube_pod_status_phase{cluster="test",namespace="app",pod="worker",phase="Running"}
+    values: 1+0x60
+  - series: container_cpu_usage_seconds_total{cluster="test",namespace="app",pod="worker",container="worker",id="one",instance="replica-a"}
+    values: 0+7.5x60
+  - series: container_cpu_usage_seconds_total{cluster="test",namespace="app",pod="worker",container="worker",id="one",instance="replica-b"}
+    values: 0+7.5x60
+  - series: container_cpu_usage_seconds_total{cluster="test",namespace="app",pod="worker",container="POD",id="sandbox"}
+    values: 0+100x60
+  - series: container_memory_working_set_bytes{cluster="test",namespace="app",pod="worker",container="worker",id="one",instance="replica-a"}
+    values: 1073741824+0x60
+  - series: container_memory_working_set_bytes{cluster="test",namespace="app",pod="worker",container="worker",id="one",instance="replica-b"}
+    values: 1073741824+0x60
+  - series: example_widget_usage{cluster="test",namespace="app"}
+    values: 6+0x60
+  - series: example_widget_usage{cluster="test",namespace="empty"}
+    values: 0+0x60
+  - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="app",resource="requests.cpu"}
+    values: 2+0x60
+  - series: capsule_pool_namespace_usage{cluster="test",pool="compute",target_namespace="app",resource="requests.cpu"}
+    values: 2+0x60
+  promql_expr_test:
+  - expr: sum(capsule:billing:allocated{resource="requests.cpu"})
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 4}]
+  - expr: sum(capsule:billing:used{resource="used.cpu"})
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 0.5}]
+  - expr: sum(capsule:billing:charge_hourly:rate{component="usage"})
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 2.5}]
+  - expr: sum(capsule:billing:total_hourly:rate)
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 10.5}]
+  - expr: sum(sum_over_time(capsule:billing:charge_hourly:rate{component="usage",resource="used.cpu"}[10m])) / 60
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 0.16666666666666666}]
+  - expr: sum(capsule:billing:namespace_complete:info{namespace="empty"})
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 1}]
+  - expr: sum(capsule:billing:namespace_total_hourly:rate{namespace="empty"})
+    eval_time: 10m
+    exp_samples: [{labels: '{}', value: 0}]
+- name: CPU counter resets remain measurable while missing positive-priced memory is incomplete
+  interval: 15s
+  input_series:
+  - series: up{cluster="test",billing_source="capsule"}
+    values: 1+0x12
+  - series: up{cluster="test",billing_source="usage"}
+    values: 1+0x12
+  - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+    values: 1+0x12
+  - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="app"}
+    values: 1+0x12
+  - series: container_cpu_usage_seconds_total{cluster="test",namespace="app",pod="worker",container="worker"}
+    values: 100 107.5 115 7.5 15+7.5x8
+  promql_expr_test:
+  - expr: sum(capsule:billing:used{resource="used.cpu"})
+    eval_time: 1m
+    exp_samples: [{labels: '{}', value: 0.5}]
+  - expr: sum(capsule:billing:complete:info)
+    eval_time: 1m
+    exp_samples: [{labels: '{}', value: 0}]
+  - expr: capsule:billing:total_hourly:rate
+    eval_time: 1m
+    exp_samples: []
+- name: duplicate custom quantities and nonfinite memory cannot silently become zero even with empty namespace proof
+  interval: 15s
+  input_series:
+  - series: up{cluster="test",billing_source="capsule"}
+    values: 1+0x12
+  - series: up{cluster="test",billing_source="metadata"}
+    values: 1+0x12
+  - series: up{cluster="test",billing_source="usage"}
+    values: 1+0x12
+  - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+    values: 1+0x12
+  - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="app"}
+    values: 1+0x12
+  - series: kube_namespace_status_phase{cluster="test",namespace="app",phase="Active"}
+    values: 1+0x12
+  - series: kube_pod_status_phase{cluster="test",namespace="system",pod="inventory-proof",phase="Running"}
+    values: 1+0x12
+  - series: container_memory_working_set_bytes{cluster="test",namespace="app",pod="worker",container="worker"}
+    values: NaN+0x12
+  - series: example_widget_usage{cluster="test",namespace="app",instance="a"}
+    values: 2+0x12
+  - series: example_widget_usage{cluster="test",namespace="app",instance="b"}
+    values: 3+0x12
+  promql_expr_test:
+  - expr: capsule:billing:used{resource=~"used.memory|used.widgets"}
+    eval_time: 1m
+    exp_samples: []
+  - expr: sum(capsule:billing:complete:info)
+    eval_time: 1m
+    exp_samples: [{labels: '{}', value: 0}]
+- name: a failed usage target makes even known empty namespaces unavailable
+  interval: 15s
+  input_series:
+  - series: up{cluster="test",billing_source="capsule"}
+    values: 1+0x12
+  - series: up{cluster="test",billing_source="metadata"}
+    values: 1+0x12
+  - series: up{cluster="test",billing_source="usage",instance="node-a"}
+    values: 1+0x12
+  - series: up{cluster="test",billing_source="usage",instance="node-b"}
+    values: 0+0x12
+  - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+    values: 1+0x12
+  - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="empty"}
+    values: 1+0x12
+  - series: kube_namespace_status_phase{cluster="test",namespace="empty",phase="Active"}
+    values: 1+0x12
+  - series: kube_pod_status_phase{cluster="test",namespace="system",pod="inventory-proof",phase="Running"}
+    values: 1+0x12
+  promql_expr_test:
+  - expr: capsule:billing:used
+    eval_time: 1m
+    exp_samples: []
+  - expr: sum(capsule:billing:complete:info)
+    eval_time: 1m
+    exp_samples: [{labels: '{}', value: 0}]

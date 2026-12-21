@@ -1,8 +1,10 @@
 config:
   metricRoutes:
-  - match: '"tenant" in labels && labels["tenant"] != ""'
+  - metrics: ["capsule:billing:*"]
+    match: '"tenant" in labels && labels["tenant"] != ""'
     capsuleTenant: 'labels["tenant"]'
-  - match: '"tenant" in labels && labels["tenant"] != ""'
+  - metrics: ["capsule:billing:*"]
+    match: '"tenant" in labels && labels["tenant"] != ""'
     organization: '"infrastructure"'
   tenant:
     labels: [namespace]

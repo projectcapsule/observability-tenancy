@@ -2,7 +2,9 @@ package cortex
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/google/cel-go/cel"
 	"github.com/google/cel-go/common/types"
@@ -17,6 +19,7 @@ import (
 const metricNameLabel = "__name__"
 
 type metricRoute struct {
+	metrics      *regexp.Regexp
 	match        cel.Program
 	destination  cel.Program
 	capsule      bool
@@ -48,6 +51,11 @@ func compileMetricRoutes(rules []config.MetricRoute) (metricRoutes, error) {
 
 	compiled := make(metricRoutes, 0, len(rules))
 	for i, rule := range rules {
+		metrics, err := compileMetricFilter(rule.Metrics)
+		if err != nil {
+			return nil, fmt.Errorf("metricRoutes[%d].metrics: %w", i, err)
+		}
+
 		if (rule.Organization == "") == (rule.CapsuleTenant == "") {
 			return nil, fmt.Errorf("metricRoutes[%d] requires exactly one organization or capsuleTenant expression", i)
 		}
@@ -74,12 +82,35 @@ func compileMetricRoutes(rules []config.MetricRoute) (metricRoutes, error) {
 		}
 
 		compiled = append(compiled, metricRoute{
-			match: match, destination: destination, capsule: rule.CapsuleTenant != "",
+			metrics: metrics,
+			match:   match, destination: destination, capsule: rule.CapsuleTenant != "",
 			removeLabels: slices.Clone(rule.RemoveLabels),
 		})
 	}
 
 	return compiled, nil
+}
+
+// An omitted/empty list accepts all names. Only '*' has wildcard meaning.
+func compileMetricFilter(patterns []string) (*regexp.Regexp, error) {
+	if len(patterns) == 0 {
+		return nil, nil
+	}
+
+	if len(patterns) > 64 {
+		return nil, fmt.Errorf("supports at most 64 metric names or globs")
+	}
+
+	parts := make([]string, 0, len(patterns))
+	for _, pattern := range patterns {
+		if pattern == "" || len(pattern) > 4096 {
+			return nil, fmt.Errorf("metric name or glob must contain 1 to 4096 bytes")
+		}
+
+		parts = append(parts, strings.ReplaceAll(regexp.QuoteMeta(pattern), `\*`, ".*"))
+	}
+
+	return regexp.Compile("^(?:" + strings.Join(parts, "|") + ")$")
 }
 
 func compileRoutingExpression(env *cel.Env, expression string, expected *cel.Type) (cel.Program, error) {
@@ -105,6 +136,19 @@ func (rules metricRoutes) evaluate(labels []prompb.Label, resolver *handler.Tena
 	var destinations []metricDestination
 
 	for i, rule := range rules {
+		if rule.metrics != nil {
+			name, _ := input.ResolveName("metric")
+
+			metric, ok := name.(string)
+			if !ok {
+				return nil, fmt.Errorf("metricRoutes[%d]: invalid metric name", i)
+			}
+
+			if !rule.metrics.MatchString(metric) {
+				continue
+			}
+		}
+
 		result, _, err := rule.match.Eval(input)
 		if err != nil {
 			return nil, fmt.Errorf("metricRoutes[%d].match evaluation: %w", i, err)

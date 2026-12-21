@@ -1,6 +1,6 @@
 # capsule-billing
 
-Tenant cost estimates from Capsule quota metrics using native
+Tenant cost estimates from Capsule quota allocations and optional measured usage using native
 Prometheus recording rules. Optional private evaluator and tenant Grafana dashboard.
 All prices default to zero.
 
@@ -67,3 +67,8 @@ Adapt [example values](../../docs/examples/billing/values.yaml) to the installat
 | prometheus.storageClassName | string | `""` |  |
 | prometheus.version | string | `"v3.15.0"` |  |
 | ruleLabels."observability.addons.projectcapsule.dev/rule-scope" | string | `"disabled"` |  |
+| usage.emptyNamespacesQuery | string | `"(max by(cluster,namespace) (kube_namespace_status_phase{phase=\"Active\"} == 1) unless on(cluster,namespace) max by(cluster,namespace) (kube_pod_status_phase{phase=~\"Pending|Running|Unknown\"} == 1)) and on(cluster) (count by(cluster) (kube_pod_status_phase) > 0)"` |  |
+| usage.enabled | bool | `false` |  |
+| usage.healthSelector | string | `"billing_source=\"usage\""` |  |
+| usage.queries.cpu | string | `"sum by(cluster,namespace) (max by(cluster,namespace,pod,container,id) ( rate(container_cpu_usage_seconds_total{namespace!=\"\",pod!=\"\",container!=\"\",container!=\"POD\",cpu=~\"total|\"}[1m]))) or on(cluster,namespace) (capsule:billing:internal:empty_namespace:info * 0)"` |  |
+| usage.queries.memory | string | `"sum by(cluster,namespace) (max by(cluster,namespace,pod,container,id) ( avg_over_time(container_memory_working_set_bytes{namespace!=\"\",pod!=\"\",container!=\"\",container!=\"POD\"}[1m]))) or on(cluster,namespace) (capsule:billing:internal:empty_namespace:info * 0)"` |  |

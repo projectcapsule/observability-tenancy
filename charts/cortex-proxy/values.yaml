@@ -57,11 +57,13 @@ config:
     audience: observability-write
     # -- Nonempty ServiceAccount label selector for opt-in writers. Namespace selection reuses config.selector.
     serviceAccountSelector: observability.addons.projectcapsule.dev/write=true
-  # -- Optional CEL routing rules over metric (name) and labels (string map). Each match returns an organization ID or a Capsule Tenant to resolve. Matching rules replace namespace/default routing; no matches preserve the existing fallback.
+  # -- Optional routing rules. metrics is an OR-list of exact names or * globs (omitted/empty means all), checked before the CEL match over metric (name) and labels (string map). Every matching rule selects an organization or Capsule Tenant; no matches preserve namespace/default routing.
   metricRoutes: []
-  # - match: '"cost_center" in labels'
+  # - metrics: ["capsule:billing:*"]
+  #   match: '"cost_center" in labels'
   #   organization: 'labels["cost_center"]'
-  # - match: '"cost_center" in labels'
+  # - metrics: ["capsule:billing:*"]
+  #   match: '"cost_center" in labels'
   #   organization: '"infrastructure"'
   # Tenant Properties
   tenant:

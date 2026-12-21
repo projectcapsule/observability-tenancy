@@ -211,6 +211,34 @@
       "additionalProperties": false
     },
     "usageMeters": false,
-    "quotaAssignments": false
+    "quotaAssignments": false,
+    "usage": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "healthSelector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "emptyNamespacesQuery": {
+          "type": "string"
+        },
+        "queries": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._/-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    }
   }
 }

@@ -103,8 +103,8 @@ func TestBillingRecordsReachTenantAndInfrastructureWithOriginalLabels(t *testing
 		}
 	}
 	routes, err := compileMetricRoutes([]config.MetricRoute{
-		{Match: `metric.startsWith("capsule:billing:") && "tenant" in labels && labels["tenant"] != ""`, CapsuleTenant: `labels["tenant"]`},
-		{Match: `metric.startsWith("capsule:billing:")`, Organization: `"infrastructure"`},
+		{Metrics: []string{"capsule:billing:*"}, Match: `"tenant" in labels && labels["tenant"] != ""`, CapsuleTenant: `labels["tenant"]`},
+		{Metrics: []string{"capsule:billing:*"}, Match: `true`, Organization: `"infrastructure"`},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -131,8 +131,37 @@ func TestBillingRecordsReachTenantAndInfrastructureWithOriginalLabels(t *testing
 	}
 }
 
+func TestMetricFiltersApplyBeforeCELAndPreserveFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, metric, match string
+		patterns            []string
+		want                int
+	}{
+		{name: "omitted", metric: "other", match: "true", want: 1},
+		{name: "empty", metric: "other", patterns: []string{}, match: "true", want: 1},
+		{name: "exact_or_glob", metric: "capsule:billing:used", patterns: []string{"up", "capsule:billing:*"}, match: "true", want: 1},
+		{name: "anchored", metric: "not_up", patterns: []string{"up"}, match: "true"},
+		{name: "literal_metacharacters", metric: "node.cpu|usage", patterns: []string{"node.cpu|usage"}, match: "true", want: 1},
+		{name: "and_predicate", metric: "up", patterns: []string{"up"}, match: "false"},
+		{name: "skip_unmatched_cel", metric: "other", patterns: []string{"up"}, match: `labels["missing"] == "x"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rules, err := compileMetricRoutes([]config.MetricRoute{{Metrics: tc.patterns, Match: tc.match, Organization: `"infra"`}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := rules.evaluate([]prompb.Label{{Name: "__name__", Value: tc.metric}}, nil)
+			if err != nil || len(got) != tc.want {
+				t.Fatalf("destinations=%v error=%v, want %d", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestMetricRouteConfigurationAndEvaluationFailClosed(t *testing.T) {
 	for _, rule := range []config.MetricRoute{
+		{Metrics: []string{""}, Match: `true`, Organization: `"infra"`},
+		{Metrics: make([]string, 65), Match: `true`, Organization: `"infra"`},
 		{Match: `metric +`, Organization: `"infra"`},
 		{Match: `metric`, Organization: `"infra"`},
 		{Match: `undefined == true`, Organization: `"infra"`},

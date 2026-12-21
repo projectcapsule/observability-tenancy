@@ -80,6 +80,7 @@
 {{- range $rule := .Values.pricing.rules -}}
   {{- $systems := default "a^" (join "|" $rule.quotaSystems) -}}
   {{- range $resource, $price := $rule.resources -}}
+    {{- if hasPrefix "used." $resource }}{{ continue }}{{ end -}}
     {{- $size := 1.0 -}}{{- if hasKey $price "unitSize" }}{{ $size = float64 $price.unitSize }}{{ end -}}
     {{- if or (le $size 0.0) (lt (float64 $price.price) 0.0) }}{{ fail "prices must be nonnegative and unitSize positive" }}{{ end -}}
     {{- $base := printf "capsule:billing:internal:quota_pricing:info{pricing_rule=%q,resource=%q,system=~%q} * 0" $rule.name $resource $systems -}}
@@ -94,7 +95,7 @@
       {{- end -}}
       {{- range $scope := list "tenant" "namespace" -}}
         {{- if or (eq $scope "namespace") (not (hasKey $rule.match "namespaceSelector")) -}}
-          {{- $expr := printf "capsule:billing:internal:%s_pricing:info{pricing_rule=%q} and on(cluster) (count by(cluster) (capsule:billing:internal:unattributed_usage{resource=%q,system=~%q} != 0) > 0)" $scope $rule.name $resource $systems -}}
+          {{- $expr := printf "capsule:billing:internal:%s_pricing:info{pricing_rule=%q} and on(cluster) (count by(cluster) (capsule:billing:internal:unattributed_allocated{resource=%q,system=~%q} != 0) > 0)" $scope $rule.name $resource $systems -}}
           {{- $out = append $out (dict "record" "capsule:billing:internal:unattributed_priced:info" "expr" $expr "labels" (dict "resource" $resource "pricing_rule" $rule.name "billing_scope" $scope)) -}}
         {{- end -}}
       {{- end -}}

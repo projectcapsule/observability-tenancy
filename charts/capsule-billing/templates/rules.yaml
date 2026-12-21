@@ -5,6 +5,7 @@
   {{- $helper := "" -}}
   {{- if eq $rule.record "__selection__" }}{{ $helper = "billing.selectionRules" }}{{ end -}}
   {{- if eq $rule.record "__prices__" }}{{ $helper = "billing.priceRules" }}{{ end -}}
+  {{- if eq $rule.record "__usage__" }}{{ $helper = "billing.usageRules" }}{{ end -}}
   {{- if $helper -}}
     {{- $rules := fromYaml (include $helper $) -}}
     {{- if hasKey $rules "Error" }}{{ fail $rules.Error }}{{ end -}}

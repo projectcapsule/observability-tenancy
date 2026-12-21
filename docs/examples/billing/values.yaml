@@ -23,7 +23,7 @@ prometheus:
       labels: {billing_source: metadata}
     metric_relabel_configs:
     - source_labels: [__name__]
-      regex: 'kube_namespace_labels|kube_customresource_capsule_(tenant_labels|global_resource_quota_info|global_custom_quota_info)'
+      regex: 'kube_namespace_labels|kube_namespace_status_phase|kube_pod_status_phase|kube_customresource_capsule_(tenant_labels|global_resource_quota_info|global_custom_quota_info)'
       action: keep
 dashboard:
   enabled: true

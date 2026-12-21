@@ -123,7 +123,7 @@
                     "type": "boolean"
                 },
                 "metricRoutes": {
-                    "description": "Optional CEL routing rules over metric (name) and labels (string map). Each match returns an organization ID or a Capsule Tenant to resolve. Matching rules replace namespace/default routing; no matches preserve the existing fallback.",
+                    "description": "Optional routing rules. metrics is an OR-list of exact names or * globs (omitted/empty means all), checked before the CEL match over metric (name) and labels (string map). Every matching rule selects an organization or Capsule Tenant; no matches preserve namespace/default routing.",
                     "type": "array"
                 },
                 "selector": {

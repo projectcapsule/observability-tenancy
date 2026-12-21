@@ -65,6 +65,7 @@ type TenantConfig struct {
 
 // MetricRoute selects an org directly or resolves Capsule Tenant metadata.
 type MetricRoute struct {
+	Metrics       []string `yaml:"metrics"`
 	Match         string   `yaml:"match"`
 	Organization  string   `yaml:"organization"`
 	CapsuleTenant string   `yaml:"capsuleTenant"`

@@ -88,7 +88,9 @@ selector:
     env: "prod"
 
 # Cortex only: optional CEL rules over metric and all labels.
-# Each matching rule selects an org. No matches preserve namespace/default routing.
+# Optional metrics: ["capsule:billing:*"] filters exact names or * globs before CEL.
+# Omitted/empty metrics considers all names. Both filters must match.
+# Every matching rule selects an org. No matches preserve namespace/default routing.
 metricRoutes: []
 
 tenant:

@@ -3,8 +3,7 @@ title: "Tenant billing estimates"
 weight: 20
 ---
 
-The `capsule-billing` chart calculates costs from **Capsule quota used/claimed
-metrics**. Ordered pricing rules select quota systems and tariffs using Tenant or
+The `capsule-billing` chart calculates costs from **Capsule quota allocations** and optional measured usage. Ordered pricing rules select quota systems and tariffs using Tenant or
 namespace labels. Tenant and namespace fees use the same price format as resource
 charges. All default and installation-example prices are zero.
 
@@ -74,7 +73,7 @@ is the tariff unit, not a minimum charge or a rounding interval.
 
 ## Capsule inputs
 
-| Quota system | Quantity used for billing |
+| Quota system | Allocated quantity used for billing |
 | --- | --- |
 | TenantResourceQuota | `capsule_tenant_resource_usage`; namespace usage is preferred when `capsule_tenant_namespace_resource_usage` is available |
 | GlobalResourceQuota | `capsule_global_resource_quota_namespace_usage` |
@@ -85,9 +84,9 @@ is the tariff unit, not a minimum charge or a rounding interval.
 `requests.cpu` and `limits.cpu` select the resource label on the quota usage
 metric. These are the amounts accounted against the quota, not runtime CPU/RAM
 utilization. ResourcePool claims remain billable until released; deleting a Pod
-does not necessarily release its pool claim. No cAdvisor collection, separate
-usage-meter configuration, per-Tenant allocation fractions or new pool metrics
-are required.
+does not necessarily release its pool claim. Quota allocation billing requires no
+cAdvisor collection, per-Tenant fractions or new pool metrics. Upstream Capsule
+input names retain their `_usage` suffix; the billing records call them allocated.
 
 The rules normalize `target_namespace` into the actual `namespace`, resolve its
 Tenant through `capsule_tenant_namespace_relationship`, and retain `system`,
@@ -97,7 +96,7 @@ summed. Selecting overlapping quota systems is additive and can charge the same
 reservation more than once; select the systems defining the intended contracts.
 
 A shared global hard limit is a budget, not a separate namespace allocation.
-The dashboard shows attributable limits for reference; charges use used/claimed
+The dashboard shows attributable limits for reference; charges use allocated
 quantities. It does not multiply a shared cap by the namespace count. Tenant
 aggregate usage is not also charged when its namespace quantities are present.
 Cluster-scoped GlobalCustomQuota usage remains at Tenant scope when an owner is
@@ -114,6 +113,47 @@ pricing of GlobalCustomQuotas, enable their existing
 `spec.options.emitMetricPerClaimUsage` option unless a namespace aggregate is
 already exposed. Legacy quota metrics available only at Tenant scope follow
 Tenant tariffs; a namespace tariff cannot split an unreported Tenant quantity.
+
+## Optional measured usage
+
+Enable `usage.enabled` and price `used.cpu` or `used.memory` in the same ordered
+pricing rules. The `usage.queries` map is configurable: its `cpu` and `memory`
+defaults use cAdvisor CPU rates and minute-average memory working-set bytes.
+Override either, or add a query and its matching `used.<key>` tariff. See the
+[usage overlay]({{< relurl "examples/billing/usage.values.yaml" >}}) for the exact
+default queries and zero-priced tariffs.
+
+Each query must return exactly one finite, nonnegative quantity per
+`(cluster, namespace)` in native units. Queries own source selection, container
+filtering and replica deduplication. Defaults calculate CPU rates before
+aggregation, excluding sandbox/parent containers and preserving separate
+container `id` values across restarts. A sustained CPU rate of 0.2 cores for ten
+minutes is approximately 0.0333 core-hours.
+
+Supply the inputs through the existing evaluator or `prometheus.scrapeConfigs`.
+Mark authoritative usage targets `billing_source=usage`, or configure
+`usage.healthSelector`. All selected targets must be up; overridden queries must
+use the same authoritative sources. The default `usage.emptyNamespacesQuery`
+uses `kube_namespace_status_phase` and `kube_pod_status_phase` from healthy
+kube-state-metrics to prove zero active workloads. It is configurable and must
+return 1 for proven empty namespaces. The default CPU/memory queries use the
+result as zero; arbitrary resource queries must provide their own explicit
+zeros. An empty Pod inventory cannot prove zero storage or other resource use.
+Set the proof query to `""` to disable it. Missing inventory is not proof of emptiness.
+
+Missing, duplicate, negative or nonfinite measurements cannot become free usage,
+even when empty-namespace proof is present. Positive `used.*` prices require the
+toggle and a configured query. Missing required quantities or failed usage
+scrapes make the affected total incomplete; zero prices disable a charge.
+Measured usage is counted once per namespace, independently of `quotaSystems`.
+Pricing both `requests.cpu` and `used.cpu` deliberately adds allocation and
+measured-consumption charges. Periods and units use the existing price format.
+
+`capsule:billing:allocated` reports native quota allocations;
+`capsule:billing:used` reports native measured quantities. The quota table shows
+Allocated units; a measured-usage table shows its units, price and hourly cost.
+Both sources feed the same monetary records and tenant/infra distribution.
+Sampling cannot reconstruct usage missed between scrapes.
 
 ## Labels used by selectors
 
@@ -181,9 +221,11 @@ For separate Tenant organisations and an infrastructure copy, configure the
 ```yaml
 config:
   metricRoutes:
-    - match: '"tenant" in labels && labels["tenant"] != ""'
+    - metrics: ["capsule:billing:*"]
+      match: '"tenant" in labels && labels["tenant"] != ""'
       capsuleTenant: 'labels["tenant"]'
-    - match: '"tenant" in labels && labels["tenant"] != ""'
+    - metrics: ["capsule:billing:*"]
+      match: '"tenant" in labels && labels["tenant"] != ""'
       organization: '"infrastructure"'
   tenant:
     tenantLabel: ""
@@ -196,6 +238,9 @@ annotation as namespace routing. Tenant RBAC/watch setup is enabled when a
 names are the intended org IDs. A configured `config.selector` must match the
 namespaces and Tenants being resolved.
 
+`metrics` accepts exact names or `*` globs; omitted/empty lists accept all
+metrics. Any list entry may match, and the filter and CEL predicate must both
+match. Filters are checked before CEL. Every matching rule runs.
 The second rule sends one copy to infrastructure. Destinations are deduplicated;
 metadata enrichment/removal stays local to each destination. Keeping
 `tenant.tenantLabel` empty preserves the original Tenant identity across copies.
@@ -230,8 +275,8 @@ cost. Later tariff changes do not reprice existing increments.
 
 The dashboard provides complete recorded totals, coverage, namespace breakdowns,
 matched fixed fees and one table for all quota systems with their rule, period,
-used/claimed quantity, attributable budget, unit price and hourly cost. Missing
-priced quota usage or unattributed global usage prevents an affected total from
+allocated quantity, attributable budget, unit price and hourly cost. Missing
+priced quota allocations or unattributed global allocations prevents an affected total from
 appearing as free. Zero prices explicitly disable a charge.
 
 These are sampled estimates. Scrape gaps and reconciliation delays affect
@@ -243,4 +288,5 @@ these metrics are not a durable invoice ledger.
 Run `task billing:test` for native Prometheus fixtures covering all five systems,
 period conversion, first-match tariffs, mixed namespaces, metadata failures,
 unattributed quantities and a ten-minute allocation whose recorded cost survives
-its release.
+its release, configurable measured sources, replica deduplication, CPU resets
+and missing/nonfinite usage inputs.

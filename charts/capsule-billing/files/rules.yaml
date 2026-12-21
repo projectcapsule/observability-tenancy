@@ -40,14 +40,14 @@ groups:
         expr: >-
           (max by(cluster,quota,tenant) (label_replace((capsule_global_custom_quota_info{tenant!=""} == 1 or (kube_customresource_capsule_global_custom_quota_info{tenant!=""} == 1 and on(cluster) capsule:billing:internal:metadata_healthy:info)), "quota", "$1", "custom_quota", "(.+)"))) and on(cluster,quota) (count by(cluster,quota) (max by(cluster,quota,tenant) (label_replace((capsule_global_custom_quota_info{tenant!=""} == 1 or (kube_customresource_capsule_global_custom_quota_info{tenant!=""} == 1 and on(cluster) capsule:billing:internal:metadata_healthy:info)), "quota", "$1", "custom_quota", "(.+)"))) == 1) and on(cluster,tenant) capsule:billing:internal:tenant:info
         labels: {"system": "GlobalCustomQuota"}
-      - record: capsule:billing:internal:global_custom_namespace_usage
+      - record: capsule:billing:internal:global_custom_namespace_allocated
         expr: >-
           max by(cluster,custom_quota,target_namespace) (capsule_global_custom_quota_namespace_usage{target_namespace!=""}) or on(cluster,custom_quota,target_namespace) sum by(cluster,custom_quota,target_namespace) (max by(cluster,custom_quota,target_namespace,name,kind,group) (capsule_global_custom_quota_resource_item_usage{target_namespace!=""}))
-      - record: capsule:billing:internal:legacy_namespace_usage
+      - record: capsule:billing:internal:legacy_namespace_allocated
         expr: >-
           max by(cluster,quota,resource,namespace,tenant) (max by(cluster,namespace,quota,resource) (label_replace((label_join((max by(cluster,resourcequotaindex,tenant,target_namespace,resource) (capsule_tenant_namespace_resource_usage)), "quota", "/", "tenant", "resourcequotaindex")), "namespace", "$1", "target_namespace", "(.+)")) * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info)
         labels: {"system": "TenantResourceQuota", "scope": "namespace"}
-      - record: capsule:billing:internal:legacy_tenant_usage
+      - record: capsule:billing:internal:legacy_tenant_allocated
         expr: >-
           max by(cluster,quota,resource,tenant) (label_join((max by(cluster,resourcequotaindex,tenant,resource) (capsule_tenant_resource_usage{resource!="namespaces"})), "quota", "/", "tenant", "resourcequotaindex"))
         labels: {"system": "TenantResourceQuota", "scope": "tenant"}
@@ -59,20 +59,20 @@ groups:
         expr: >-
           max by(cluster,quota,resource,tenant) (label_join((max by(cluster,resourcequotaindex,tenant,resource) (capsule_tenant_resource_limit{resource!="namespaces"})), "quota", "/", "tenant", "resourcequotaindex"))
         labels: {"system": "TenantResourceQuota", "scope": "tenant"}
-      - record: capsule:billing:internal:quota_usage
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
-          capsule:billing:internal:legacy_namespace_usage or (capsule:billing:internal:legacy_tenant_usage unless on(cluster,system,quota,resource) capsule:billing:internal:legacy_namespace_usage)
+          capsule:billing:internal:legacy_namespace_allocated or (capsule:billing:internal:legacy_tenant_allocated unless on(cluster,system,quota,resource) capsule:billing:internal:legacy_namespace_allocated)
       - record: capsule:billing:internal:quota_limit
         expr: >-
           capsule:billing:internal:legacy_namespace_limit or capsule:billing:internal:legacy_tenant_limit
       - record: capsule:billing:internal:legacy_namespace_incomplete:info
         expr: >-
-          count by(cluster,tenant,quota,resource) (capsule:billing:internal:legacy_namespace_usage) != on(cluster,tenant) group_left capsule:billing:internal:namespace_count
-      - record: capsule:billing:internal:quota_usage
+          count by(cluster,tenant,quota,resource) (capsule:billing:internal:legacy_namespace_allocated) != on(cluster,tenant) group_left capsule:billing:internal:namespace_count
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
           max by(cluster,quota,resource,namespace,tenant) (max by(cluster,namespace,quota,resource) (label_replace((label_replace((max by(cluster,pool,target_namespace,resource) (capsule_pool_namespace_usage)), "quota", "$1", "pool", "(.+)")), "namespace", "$1", "target_namespace", "(.+)")) * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info)
         labels: {"system": "ResourcePool", "scope": "namespace"}
-      - record: capsule:billing:internal:quota_usage
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
           max by(cluster,quota,resource,namespace,tenant) (max by(cluster,namespace,quota,resource) (label_replace((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule_custom_quota_resource_usage)), "quota", "$1", "custom_quota", "(.+)")), "resource", "custom/$1", "custom_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)")) * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info)
         labels: {"system": "CustomQuota", "scope": "namespace"}
@@ -80,23 +80,23 @@ groups:
         expr: >-
           max by(cluster,quota,resource,namespace,tenant) (max by(cluster,namespace,quota,resource) (label_replace((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule_custom_quota_resource_limit)), "quota", "$1", "custom_quota", "(.+)")), "resource", "custom/$1", "custom_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)")) * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info)
         labels: {"system": "CustomQuota", "scope": "namespace"}
-      - record: capsule:billing:internal:global_namespace_usage
+      - record: capsule:billing:internal:global_namespace_allocated
         expr: >-
           max by(cluster,quota,resource,namespace) (label_replace((label_replace((max by(cluster,global_resource_quota,target_namespace,resource) (capsule_global_resource_quota_namespace_usage)), "quota", "$1", "global_resource_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)"))
         labels: {"system": "GlobalResourceQuota"}
-      - record: capsule:billing:internal:quota_usage
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
-          capsule:billing:internal:global_namespace_usage{system="GlobalResourceQuota"} * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info
+          capsule:billing:internal:global_namespace_allocated{system="GlobalResourceQuota"} * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info
         labels: {"system": "GlobalResourceQuota", "scope": "namespace"}
-      - record: capsule:billing:internal:global_namespace_usage
+      - record: capsule:billing:internal:global_namespace_allocated
         expr: >-
-          max by(cluster,quota,resource,namespace) (label_replace((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule:billing:internal:global_custom_namespace_usage)), "quota", "$1", "custom_quota", "(.+)")), "resource", "custom/$1", "custom_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)"))
+          max by(cluster,quota,resource,namespace) (label_replace((label_replace((label_replace((max by(cluster,custom_quota,target_namespace) (capsule:billing:internal:global_custom_namespace_allocated)), "quota", "$1", "custom_quota", "(.+)")), "resource", "custom/$1", "custom_quota", "(.+)")), "namespace", "$1", "target_namespace", "(.+)"))
         labels: {"system": "GlobalCustomQuota"}
-      - record: capsule:billing:internal:quota_usage
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
-          capsule:billing:internal:global_namespace_usage{system="GlobalCustomQuota"} * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info
+          capsule:billing:internal:global_namespace_allocated{system="GlobalCustomQuota"} * on(cluster,namespace) group_left(tenant) capsule:billing:internal:namespace:info
         labels: {"system": "GlobalCustomQuota", "scope": "namespace"}
-      - record: capsule:billing:internal:global_quota_usage
+      - record: capsule:billing:internal:global_quota_allocated
         expr: >-
           max by(cluster,quota,resource) (label_replace((max by(cluster,global_resource_quota,resource) (capsule_global_resource_quota_usage)), "quota", "$1", "global_resource_quota", "(.+)"))
         labels: {"system": "GlobalResourceQuota"}
@@ -104,19 +104,19 @@ groups:
         expr: >-
           max by(cluster,quota,resource) (label_replace((max by(cluster,global_resource_quota,resource) (capsule_global_resource_quota_limit)), "quota", "$1", "global_resource_quota", "(.+)"))
         labels: {"system": "GlobalResourceQuota"}
-      - record: capsule:billing:internal:global_residual_usage
+      - record: capsule:billing:internal:global_residual_allocated
         expr: >-
-          clamp_min(capsule:billing:internal:global_quota_usage{system="GlobalResourceQuota"} - on(cluster,system,quota,resource) (sum by(cluster,system,quota,resource) (capsule:billing:internal:global_namespace_usage{system="GlobalResourceQuota"}) or on(cluster,system,quota,resource) (capsule:billing:internal:global_quota_usage{system="GlobalResourceQuota"} * 0)), 0)
+          clamp_min(capsule:billing:internal:global_quota_allocated{system="GlobalResourceQuota"} - on(cluster,system,quota,resource) (sum by(cluster,system,quota,resource) (capsule:billing:internal:global_namespace_allocated{system="GlobalResourceQuota"}) or on(cluster,system,quota,resource) (capsule:billing:internal:global_quota_allocated{system="GlobalResourceQuota"} * 0)), 0)
         labels: {"system": "GlobalResourceQuota"}
-      - record: capsule:billing:internal:quota_usage
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
-          (capsule:billing:internal:global_residual_usage{system="GlobalResourceQuota"} > 0 or (capsule:billing:internal:global_residual_usage{system="GlobalResourceQuota"} unless on(cluster,system,quota,resource) capsule:billing:internal:global_namespace_usage)) * on(cluster,system,quota) group_left(tenant) capsule:billing:internal:global_quota_owner:info
+          (capsule:billing:internal:global_residual_allocated{system="GlobalResourceQuota"} > 0 or (capsule:billing:internal:global_residual_allocated{system="GlobalResourceQuota"} unless on(cluster,system,quota,resource) capsule:billing:internal:global_namespace_allocated)) * on(cluster,system,quota) group_left(tenant) capsule:billing:internal:global_quota_owner:info
         labels: {"system": "GlobalResourceQuota", "scope": "tenant"}
       - record: capsule:billing:internal:quota_limit
         expr: >-
           capsule:billing:internal:global_quota_limit{system="GlobalResourceQuota"} * on(cluster,system,quota) group_left(tenant) capsule:billing:internal:global_quota_owner:info
         labels: {"system": "GlobalResourceQuota", "scope": "tenant"}
-      - record: capsule:billing:internal:global_quota_usage
+      - record: capsule:billing:internal:global_quota_allocated
         expr: >-
           max by(cluster,quota,resource) (label_replace((label_replace((max by(cluster,custom_quota) (capsule_global_custom_quota_resource_usage)), "quota", "$1", "custom_quota", "(.+)")), "resource", "custom/$1", "custom_quota", "(.+)"))
         labels: {"system": "GlobalCustomQuota"}
@@ -124,27 +124,27 @@ groups:
         expr: >-
           max by(cluster,quota,resource) (label_replace((label_replace((max by(cluster,custom_quota) (capsule_global_custom_quota_resource_limit)), "quota", "$1", "custom_quota", "(.+)")), "resource", "custom/$1", "custom_quota", "(.+)"))
         labels: {"system": "GlobalCustomQuota"}
-      - record: capsule:billing:internal:global_residual_usage
+      - record: capsule:billing:internal:global_residual_allocated
         expr: >-
-          clamp_min(capsule:billing:internal:global_quota_usage{system="GlobalCustomQuota"} - on(cluster,system,quota,resource) (sum by(cluster,system,quota,resource) (capsule:billing:internal:global_namespace_usage{system="GlobalCustomQuota"}) or on(cluster,system,quota,resource) (capsule:billing:internal:global_quota_usage{system="GlobalCustomQuota"} * 0)), 0)
+          clamp_min(capsule:billing:internal:global_quota_allocated{system="GlobalCustomQuota"} - on(cluster,system,quota,resource) (sum by(cluster,system,quota,resource) (capsule:billing:internal:global_namespace_allocated{system="GlobalCustomQuota"}) or on(cluster,system,quota,resource) (capsule:billing:internal:global_quota_allocated{system="GlobalCustomQuota"} * 0)), 0)
         labels: {"system": "GlobalCustomQuota"}
-      - record: capsule:billing:internal:quota_usage
+      - record: capsule:billing:internal:quota_allocated
         expr: >-
-          (capsule:billing:internal:global_residual_usage{system="GlobalCustomQuota"} > 0 or (capsule:billing:internal:global_residual_usage{system="GlobalCustomQuota"} unless on(cluster,system,quota,resource) capsule:billing:internal:global_namespace_usage)) * on(cluster,system,quota) group_left(tenant) capsule:billing:internal:global_quota_owner:info
+          (capsule:billing:internal:global_residual_allocated{system="GlobalCustomQuota"} > 0 or (capsule:billing:internal:global_residual_allocated{system="GlobalCustomQuota"} unless on(cluster,system,quota,resource) capsule:billing:internal:global_namespace_allocated)) * on(cluster,system,quota) group_left(tenant) capsule:billing:internal:global_quota_owner:info
         labels: {"system": "GlobalCustomQuota", "scope": "tenant"}
       - record: capsule:billing:internal:quota_limit
         expr: >-
           capsule:billing:internal:global_quota_limit{system="GlobalCustomQuota"} * on(cluster,system,quota) group_left(tenant) capsule:billing:internal:global_quota_owner:info
         labels: {"system": "GlobalCustomQuota", "scope": "tenant"}
-      - record: capsule:billing:internal:unattributed_usage
+      - record: capsule:billing:internal:unattributed_allocated
         expr: >-
-          (capsule:billing:internal:global_residual_usage unless on(cluster,system,quota) capsule:billing:internal:global_quota_owner:info) or (capsule:billing:internal:global_namespace_usage unless on(cluster,namespace) capsule:billing:internal:namespace:info)
+          (capsule:billing:internal:global_residual_allocated unless on(cluster,system,quota) capsule:billing:internal:global_quota_owner:info) or (capsule:billing:internal:global_namespace_allocated unless on(cluster,namespace) capsule:billing:internal:namespace:info)
       - record: capsule:billing:internal:quota_row:info
         expr: >-
-          (count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_usage) > bool 0) or on(cluster,tenant,scope,namespace,system,quota,resource) (count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_limit) > bool 0)
+          (count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_allocated) > bool 0) or on(cluster,tenant,scope,namespace,system,quota,resource) (count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_limit) > bool 0)
       - record: capsule:billing:internal:quota_expected:info
         expr: >-
-          ((capsule:billing:internal:quota_usage >= 0 and capsule:billing:internal:quota_usage < Inf) * 0 + 1) or on(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_row:info{scope="namespace"}) or on(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_row:info{scope="tenant"} unless on(cluster,system,quota,resource) capsule:billing:internal:quota_usage{scope="namespace"})
+          ((capsule:billing:internal:quota_allocated >= 0 and capsule:billing:internal:quota_allocated < Inf) * 0 + 1) or on(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_row:info{scope="namespace"}) or on(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:internal:quota_row:info{scope="tenant"} unless on(cluster,system,quota,resource) capsule:billing:internal:quota_allocated{scope="namespace"})
       - record: capsule:billing:internal:quota_pricing:info
         expr: >-
           (capsule:billing:internal:quota_row:info{scope="namespace"} * on(cluster,namespace) group_left(pricing_rule) capsule:billing:internal:namespace_pricing:info) or (capsule:billing:internal:quota_row:info{scope="tenant"} * on(cluster,tenant) group_left(pricing_rule) capsule:billing:internal:tenant_pricing:info)
@@ -164,30 +164,44 @@ groups:
       - record: capsule:billing:internal:quota_period_hours
         expr: >-
           capsule:billing:internal:quota_configured_period_hours or on(cluster,tenant,scope,namespace,system,quota,resource,pricing_rule) (capsule:billing:internal:quota_default_price:info)
-      - record: capsule:billing:internal:quota_priced_usage
+      - record: capsule:billing:internal:quota_priced_allocated
         expr: >-
-          (capsule:billing:internal:quota_usage >= 0 and capsule:billing:internal:quota_usage < Inf) * on(cluster,tenant,scope,namespace,system,quota,resource) group_left(pricing_rule) capsule:billing:internal:quota_pricing:info
-      - record: capsule:billing:internal:quota_used_units
+          (capsule:billing:internal:quota_allocated >= 0 and capsule:billing:internal:quota_allocated < Inf) * on(cluster,tenant,scope,namespace,system,quota,resource) group_left(pricing_rule) capsule:billing:internal:quota_pricing:info
+      - record: capsule:billing:internal:quota_allocated_units
         expr: >-
-          capsule:billing:internal:quota_priced_usage / on(cluster,tenant,scope,namespace,system,quota,resource,pricing_rule) group_left(unit,period) capsule:billing:internal:quota_unit_size
+          capsule:billing:internal:quota_priced_allocated / on(cluster,tenant,scope,namespace,system,quota,resource,pricing_rule) group_left(unit,period) capsule:billing:internal:quota_unit_size
       - record: capsule:billing:internal:quota_limit_units
         expr: >-
           capsule:billing:internal:quota_limit * on(cluster,tenant,scope,namespace,system,quota,resource) group_left(pricing_rule) capsule:billing:internal:quota_pricing:info / on(cluster,tenant,scope,namespace,system,quota,resource,pricing_rule) group_left(unit,period) capsule:billing:internal:quota_unit_size
       - record: capsule:billing:internal:quota_hourly_cost
         expr: >-
-          ((capsule:billing:internal:quota_used_units * capsule:billing:internal:quota_unit_price / capsule:billing:internal:quota_period_hours) or on(cluster,tenant,scope,namespace,system,quota,resource,pricing_rule) (capsule:billing:internal:quota_unit_price == 0)) and on(cluster,tenant,scope,namespace,system,quota,resource) capsule:billing:internal:quota_expected:info
+          ((capsule:billing:internal:quota_allocated_units * capsule:billing:internal:quota_unit_price / capsule:billing:internal:quota_period_hours) or on(cluster,tenant,scope,namespace,system,quota,resource,pricing_rule) (capsule:billing:internal:quota_unit_price == 0)) and on(cluster,tenant,scope,namespace,system,quota,resource) capsule:billing:internal:quota_expected:info
       - record: capsule:billing:internal:missing_quota_charge:info
         expr: >-
           capsule:billing:internal:quota_expected:info unless on(cluster,tenant,scope,namespace,system,quota,resource) capsule:billing:internal:quota_hourly_cost
+      - record: __usage__
+        expr: vector(0)
+      - record: capsule:billing:internal:usage_priced_quantity
+        expr: >-
+          capsule:billing:internal:usage_quantity * on(cluster,tenant,namespace,resource,scope) group_left(pricing_rule,unit,period) (capsule:billing:internal:usage_unit_price * 0 + 1)
+      - record: capsule:billing:internal:usage_units
+        expr: >-
+          capsule:billing:internal:usage_priced_quantity / capsule:billing:internal:usage_unit_size
+      - record: capsule:billing:internal:usage_hourly_cost
+        expr: >-
+          (capsule:billing:internal:usage_units * capsule:billing:internal:usage_unit_price / capsule:billing:internal:usage_period_hours) or on(cluster,tenant,namespace,resource,pricing_rule,scope) (capsule:billing:internal:usage_unit_price == 0)
+      - record: capsule:billing:internal:missing_usage_charge:info
+        expr: >-
+          capsule:billing:internal:usage_unit_price unless on(cluster,tenant,namespace,resource,pricing_rule,scope) capsule:billing:internal:usage_hourly_cost
       - record: capsule:billing:internal:namespace_pricing_count
         expr: >-
           count by(cluster,tenant) (capsule:billing:internal:namespace_pricing:info) or on(cluster,tenant) (capsule:billing:internal:tenant:info * 0)
       - record: capsule:billing:internal:complete:info
         expr: >-
-          (capsule:billing:internal:tenant_pricing:info and on(cluster,tenant) capsule:billing:internal:membership_complete:info and on(cluster,tenant) (capsule:billing:internal:namespace_pricing_count == bool on(cluster,tenant) capsule:billing:internal:namespace_count) == 1) unless on(cluster,tenant) (capsule:billing:internal:missing_quota_charge:info or capsule:billing:internal:unattributed_priced:info or capsule:billing:internal:legacy_priced_incomplete:info)
+          (capsule:billing:internal:tenant_pricing:info and on(cluster,tenant) capsule:billing:internal:membership_complete:info and on(cluster,tenant) (capsule:billing:internal:namespace_pricing_count == bool on(cluster,tenant) capsule:billing:internal:namespace_count) == 1) unless on(cluster,tenant) (capsule:billing:internal:missing_quota_charge:info or capsule:billing:internal:missing_usage_charge:info or capsule:billing:internal:unattributed_priced:info or capsule:billing:internal:legacy_priced_incomplete:info)
       - record: capsule:billing:internal:namespace_complete:info
         expr: >-
-          capsule:billing:internal:namespace_pricing:info unless on(cluster,namespace) (capsule:billing:internal:missing_quota_charge:info{scope="namespace"} or capsule:billing:internal:unattributed_priced:info{namespace!=""} or capsule:billing:internal:legacy_priced_incomplete:info)
+          capsule:billing:internal:namespace_pricing:info unless on(cluster,namespace) (capsule:billing:internal:missing_quota_charge:info{scope="namespace"} or capsule:billing:internal:missing_usage_charge:info or capsule:billing:internal:unattributed_priced:info{namespace!=""} or capsule:billing:internal:legacy_priced_incomplete:info)
       - record: capsule:billing:tenant:info
         expr: >-
           capsule:billing:internal:tenant:info
@@ -209,6 +223,9 @@ groups:
         expr: >-
           capsule:billing:internal:quota_hourly_cost
         labels: {"component": "quota"}
+      - record: capsule:billing:charge_hourly:rate
+        expr: capsule:billing:internal:usage_hourly_cost
+        labels: {"component": "usage"}
       - record: capsule:billing:component_hourly:rate
         expr: >-
           sum by(cluster,tenant,currency,component) (capsule:billing:charge_hourly:rate)
@@ -238,8 +255,8 @@ groups:
           (capsule:billing:internal:namespace:info and on(cluster,namespace) capsule:billing:internal:namespace_complete:info) or on(cluster,namespace) (capsule:billing:internal:namespace:info * 0)
       - record: capsule:billing:quota_detail
         expr: >-
-          capsule:billing:internal:quota_used_units
-        labels: {"field": "Used / claimed units"}
+          capsule:billing:internal:quota_allocated_units
+        labels: {"field": "Allocated units"}
       - record: capsule:billing:quota_detail
         expr: >-
           capsule:billing:internal:quota_limit_units
@@ -251,4 +268,17 @@ groups:
       - record: capsule:billing:quota_detail
         expr: >-
           capsule:billing:internal:quota_hourly_cost
+        labels: {"field": "Hourly cost"}
+      - record: capsule:billing:allocated
+        expr: capsule:billing:internal:quota_allocated >= 0 and capsule:billing:internal:quota_allocated < Inf
+      - record: capsule:billing:used
+        expr: capsule:billing:internal:usage_quantity
+      - record: capsule:billing:usage_detail
+        expr: capsule:billing:internal:usage_units
+        labels: {"field": "Measured units"}
+      - record: capsule:billing:usage_detail
+        expr: capsule:billing:internal:usage_unit_price
+        labels: {"field": "Unit price"}
+      - record: capsule:billing:usage_detail
+        expr: capsule:billing:internal:usage_hourly_cost
         labels: {"field": "Hourly cost"}

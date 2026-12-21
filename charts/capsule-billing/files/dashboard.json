@@ -2,7 +2,7 @@
   "id": null,
   "uid": "tenant-billing",
   "title": "Billing",
-  "description": "Cost estimates from Capsule and standard Kubernetes metrics. Fixed fees are prorated over the actual UTC calendar month; CPU uses core-hours and memory GiB-hours. Ingress/egress use an explicitly configured boundary meter. The selected-period amount sums one-minute cost records at the prices active when recorded. Recording gaps are omitted, not billed as free: inspect coverage and completeness. Zero prices disable a charge. Currency: ${currency}.",
+  "description": "Sampled billing estimates from Capsule quota allocations and optional measured resource usage. Ordered tariffs support hourly, daily and UTC calendar-month periods. Inspect coverage and completeness; prices default to zero.",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -50,7 +50,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Cost estimates from Capsule quota used/claimed quantities. Ordered pricing rules select quota systems and tariffs using namespace/Tenant labels. Fees support hourly, daily and UTC calendar-month periods and are prorated into one-minute cost records. A ten-minute allocation accrues about one sixth of its hourly tariff. Missing required inputs make totals unavailable; inspect coverage and completeness. Zero prices disable a charge. Currency: ${currency}."
+        "content": "Costs from Capsule quota allocations and optional measured usage. Ordered tariffs select namespace/Tenant prices and configurable periods. Allocation and measured charges are additive. A ten-minute allocation accrues about one sixth of an hourly tariff. Missing required inputs make totals incomplete. Zero prices disable a charge. Currency: ${currency}."
       }
     },
     {
@@ -437,7 +437,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:quota_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",field=\"Used / claimed units\"}))",
+          "expr": "count(count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:quota_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",field=\"Allocated units\"}))",
           "legendFormat": "Quota resource rows",
           "datasource": {
             "type": "prometheus",
@@ -453,9 +453,9 @@
     },
     {
       "id": 8,
-      "title": "Quota cost / hour",
+      "title": "Allocation cost / hour",
       "type": "stat",
-      "description": "Current resource charges from reported quota usage or pool claims, excluding fixed fees.",
+      "description": "Current charges from Capsule quota allocations, excluding fixed fees and measured usage.",
       "gridPos": {
         "x": 12,
         "y": 7,
@@ -874,7 +874,7 @@
       "id": 13,
       "title": "All Capsule quota systems",
       "type": "table",
-      "description": "All five quota systems. Used / claimed units drive charges. Quota limit units show the configured budget where it can be attributed; shared budgets remain at Tenant scope and are not repeated as namespace allocations. Unselected systems and unconfigured resources have zero prices. Each row carries the matched pricing rule and period.",
+      "description": "All five quota systems. Allocated units drive charges. Quota limit units show the configured budget where it can be attributed; shared budgets remain at Tenant scope and are not repeated as namespace allocations. Unselected systems and unconfigured resources have zero prices. Each row carries the matched pricing rule and period.",
       "gridPos": {
         "x": 0,
         "y": 29,
@@ -959,7 +959,7 @@
           "options": {
             "indexByName": {
               "quota_row\\field": 0,
-              "Used / claimed units": 1,
+              "Allocated units": 1,
               "Quota limit units": 2,
               "Unit price": 3,
               "Hourly cost": 4
@@ -1155,7 +1155,7 @@
       "id": 17,
       "title": "Top namespaces by recorded cost",
       "type": "barchart",
-      "description": "Namespace fees and quota used/claimed charges at their selected tariff. Tenant fees and Tenant-scoped quota quantities remain at Tenant scope.",
+      "description": "Namespace fees and quota allocated charges at their selected tariff. Tenant fees and Tenant-scoped quota quantities remain at Tenant scope.",
       "gridPos": {
         "x": 0,
         "y": 59,
@@ -1278,7 +1278,7 @@
       "id": 18,
       "title": "Namespace cost / hour",
       "type": "timeseries",
-      "description": "A namespace total is available only when all of its configured namespace charges are available.",
+      "description": "Namespace fees, quota allocations and optional measured consumption at the matched tariff. Tenant fees and Tenant-scoped allocations remain at Tenant scope.",
       "gridPos": {
         "x": 0,
         "y": 69,
@@ -1352,6 +1352,118 @@
           "interval": "1m",
           "editorMode": "code",
           "format": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Measured resource usage",
+      "type": "table",
+      "description": "Optional usage.queries measurements, counted once per namespace independently of quota systems. Values use the tariff unitSize and period. Missing positive-priced inputs make totals incomplete.",
+      "gridPos": {
+        "x": 0,
+        "y": 77,
+        "w": 24,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Unit price|Hourly cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currency__CURRENCY__"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "__DATASOURCE_UID__"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(capsule:billing:usage_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",namespace=~\"${namespace:regex}|\"}, \"usage_row\", \" | \", \"cluster\", \"tenant\", \"namespace\", \"resource\", \"pricing_rule\", \"period\", \"unit\")",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "__DATASOURCE_UID__"
+          },
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "usage_row",
+            "columnField": "field",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "usage_row\\field": 0,
+              "Measured units": 1,
+              "Unit price": 2,
+              "Hourly cost": 3
+            },
+            "renameByName": {
+              "usage_row\\field": "Cluster | tenant | namespace | resource | tariff | period | unit"
+            },
+            "excludeByName": {}
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Hourly cost",
+                "desc": true
+              }
+            ]
+          }
         }
       ]
     }

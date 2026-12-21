@@ -10,7 +10,7 @@ tasks:
       - |
         scratch=$(mktemp -d)
         trap 'rm -rf "$scratch"' EXIT
-        for profile in zero rules pricing; do
+        for profile in zero rules pricing usage; do
           values=()
           testfile="$profile"
           if [ "$profile" != zero ]; then values=(-f "charts/capsule-billing/tests/$profile-values.yaml"); fi
@@ -38,5 +38,11 @@ tasks:
         fi
         if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/pricing-values.yaml --set 'pricing.rules[0].match.tenantSelector.matchLabels.environment=prod' >/dev/null 2>&1; then
           echo 'a final catch-all pricing rule is required' >&2; exit 1
+        fi
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/usage-values.yaml --set usage.enabled=false >/dev/null 2>&1; then
+          echo 'positive used.* prices require enabled usage inputs' >&2; exit 1
+        fi
+        if helm template billing charts/capsule-billing -f charts/capsule-billing/tests/usage-values.yaml --set usage.queries.widgets=null >/dev/null 2>&1; then
+          echo 'each used.* tariff requires its configured quantity query' >&2; exit 1
         fi
         :
