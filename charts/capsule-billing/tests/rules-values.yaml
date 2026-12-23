@@ -1,0 +1,102 @@
+cluster: test
+pricing:
+  rules:
+    - name: restricted-production
+      match:
+        tenantSelector:
+          matchLabels:
+            plan: enterprise
+        namespaceSelector:
+          matchLabels:
+            environment: prod
+      quotaSystems:
+        - GlobalResourceQuota
+      resources:
+        requests.cpu:
+          price: 20
+          period: hour
+          unitSize: 1
+          unit: cores
+    - name: production
+      match:
+        namespaceSelector:
+          matchLabels:
+            environment: prod
+      quotaSystems:
+        - GlobalResourceQuota
+      namespace:
+        price: 24
+        period: day
+      resources:
+        requests.cpu:
+          price: 6
+          period: hour
+          unitSize: 1
+          unit: cores
+    - name: shadowed-production
+      match:
+        namespaceSelector:
+          matchLabels:
+            environment: prod
+      quotaSystems:
+        - GlobalResourceQuota
+      namespace:
+        price: 100
+        period: day
+      resources:
+        requests.cpu:
+          price: 100
+          period: hour
+          unitSize: 1
+          unit: cores
+    - name: development
+      match:
+        namespaceSelector:
+          matchLabels:
+            environment: dev
+      quotaSystems:
+        - GlobalResourceQuota
+      namespace:
+        price: 0
+        period: day
+      resources:
+        requests.cpu:
+          price: 2
+          period: hour
+          unitSize: 1
+          unit: cores
+    - name: premium
+      match:
+        tenantSelector:
+          matchLabels:
+            plan: premium
+      quotaSystems:
+        - GlobalResourceQuota
+      namespace:
+        price: 12
+        period: day
+      resources:
+        requests.cpu:
+          price: 1
+          period: hour
+          unitSize: 1
+          unit: cores
+      tenant:
+        price: 2
+        period: hour
+    - name: default
+      match: {}
+      quotaSystems:
+        - GlobalResourceQuota
+      namespace:
+        price: 0
+        period: day
+      resources:
+        requests.cpu:
+          price: 0
+          period: hour
+          unitSize: 1
+          unit: cores
+      tenant:
+        price: 1
+        period: hour

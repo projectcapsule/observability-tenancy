@@ -83,7 +83,7 @@ func (r *TenantResolver) Resolve(namespace string) (ResolvedTenant, error) {
 }
 
 // ResolveCapsule never uses the namespace/default-org fallback: an unknown or
-// invalid Tenant must not silently send billing records to another organisation.
+// invalid Tenant must not silently send metrics to another organisation.
 func (r *TenantResolver) ResolveCapsule(name string) (ResolvedTenant, error) {
 	key := tenantKey{capsule: true, name: name}
 	if tenant, ok := r.cache[key]; ok {

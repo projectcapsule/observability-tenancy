@@ -1,0 +1,15 @@
+cluster: test
+usage:
+  enabled: true
+  queries:
+    widgets: example_widget_usage
+pricing:
+  rules:
+  - name: default
+    match: {}
+    quotaSystems: [GlobalResourceQuota, ResourcePool]
+    resources:
+      requests.cpu: {price: 2, period: hour, unit: cores}
+      used.cpu: {price: 2, period: hour, unit: cores}
+      used.memory: {price: 24, period: day, unitSize: 1073741824, unit: GiB}
+      used.widgets: {price: 4, period: day, unitSize: 2, unit: pairs}

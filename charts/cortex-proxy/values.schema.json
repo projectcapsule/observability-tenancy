@@ -122,6 +122,10 @@
                     "description": "Whether to forward metrics metadata from Prometheus to Cortex Since metadata requests have no timeseries in them - we cannot divide them into tenants So the metadata requests will be sent to the default tenant only, if one is not defined - they will be dropped",
                     "type": "boolean"
                 },
+                "metricRoutes": {
+                    "description": "Optional routing rules. metrics is an OR-list of exact names or * globs (omitted/empty means all), checked before the CEL match over metric (name) and labels (string map). Every matching rule selects an organization or Capsule Tenant; no matches preserve namespace/default routing.",
+                    "type": "array"
+                },
                 "selector": {
                     "description": "Specify which tenants should be selected for this proxy. Tenants not matching the labels are not considered by the controller.",
                     "type": "object"
@@ -150,10 +154,6 @@
                             "description": "Enable if you want all metrics from Prometheus to be accepted with a 204 HTTP code regardless of the response from Cortex. This can lose metrics if Cortex is throwing rejections.",
                             "type": "boolean"
                         },
-                        "capsuleTenantLabel": {
-                            "description": "Opt-in label containing a Capsule Tenant name. Used only when namespace routing labels are absent or empty; resolves platform-controlled Tenant org metadata.",
-                            "type": "string"
-                        },
                         "default": {
                             "description": "Which tenant ID to use if the label is missing in any of the timeseries If this is not set or empty then the write request with missing tenant label will be rejected with HTTP code 400",
                             "type": "string"
@@ -167,7 +167,7 @@
                             "type": "boolean"
                         },
                         "labels": {
-                            "description": "List of labels examined for tenant information. If set takes precedent over `label`",
+                            "description": "Metric labels containing namespace names, used when no CEL routing rule matches.",
                             "type": "array"
                         },
                         "prefix": {

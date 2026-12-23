@@ -1,0 +1,31 @@
+# Overlay values.yaml. Set tariffs explicitly; all defaults remain zero.
+# Export namespace label environment before enabling these selector rules.
+pricing:
+  currency: USD
+  rules:
+  - name: production
+    match:
+      namespaceSelector:
+        matchLabels: {environment: prod}
+    quotaSystems: [GlobalResourceQuota, ResourcePool, CustomQuota, GlobalCustomQuota]
+    namespace: {price: 0, period: month}
+    resources:
+      requests.cpu: {price: 0, period: hour, unitSize: 1, unit: cores}
+      limits.memory: {price: 0, period: day, unitSize: 1073741824, unit: GiB}
+  - name: development
+    match:
+      namespaceSelector:
+        matchLabels: {environment: dev}
+    quotaSystems: [GlobalResourceQuota, ResourcePool, CustomQuota, GlobalCustomQuota]
+    namespace: {price: 0, period: month}
+    resources:
+      requests.cpu: {price: 0, period: hour, unitSize: 1, unit: cores}
+      limits.memory: {price: 0, period: day, unitSize: 1073741824, unit: GiB}
+  - name: default
+    match: {}
+    quotaSystems: [TenantResourceQuota, GlobalResourceQuota, ResourcePool, CustomQuota, GlobalCustomQuota]
+    tenant: {price: 0, period: month}
+    namespace: {price: 0, period: month}
+    resources:
+      requests.cpu: {price: 0, period: hour, unitSize: 1, unit: cores}
+      limits.memory: {price: 0, period: day, unitSize: 1073741824, unit: GiB}

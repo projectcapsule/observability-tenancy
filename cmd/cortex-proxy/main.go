@@ -73,7 +73,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if cfg.Tenant.CapsuleTenantLabel != "" {
+	if cfg.NeedsTenantLookup() {
 		utilruntime.Must(capsulev1beta2.AddToScheme(scheme))
 	}
 
@@ -135,7 +135,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if cfg.Tenant.CapsuleTenantLabel != "" {
+	if cfg.NeedsTenantLookup() {
 		tenants := &capsuletenant.StoreController{Client: mgr.GetClient(), Store: store, Config: cfg.Tenant, Selector: cfg.Selector}
 		if err := tenants.Init(ctx, directClient); err != nil {
 			setupLog.Error(err, "unable to initialize Capsule Tenant mappings")
@@ -158,7 +158,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	proc := cortex.NewCortexProcessor(ctrl.Log.WithName("processor"), *cfg, store, metricsRecorder)
+	proc, err := cortex.NewCortexProcessor(ctrl.Log.WithName("processor"), *cfg, store, metricsRecorder)
+	if err != nil {
+		setupLog.Error(err, "invalid metric routing rules")
+		os.Exit(1)
+	}
+
 	if cfg.ServiceAccountAuth.Enabled {
 		api, err := kubernetes.NewForConfig(mgr.GetConfig())
 		if err != nil {

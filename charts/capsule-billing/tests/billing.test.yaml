@@ -1,115 +1,249 @@
-rule_files: [billing.rules.yaml]
+rule_files:
+  - billing.rules.yaml
 evaluation_interval: 1m
 fuzzy_compare: true
 tests:
-- name: five quota systems, shared capacity charged once, and a tenant without namespaces
-  interval: 15s
-  input_series:
-  - {series: 'up{cluster="test",billing_source="capsule"}', values: '1+0x40'}
-  - {series: 'up{cluster="test",billing_source="usage"}', values: '1+0x40'}
-  - {series: 'up{cluster="test",billing_source="inventory"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="solar"}', values: '2+0x40'}
-  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="lunar"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="empty"}', values: '0+0x40'}
-  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s2"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="lunar",target_namespace="l1"}', values: '1+0x40'}
-  - {series: 'kube_pod_container_status_running{cluster="test",namespace="s1",pod="a",container="app"}', values: '1+0x40'}
-  - {series: 'kube_pod_container_status_running{cluster="test",namespace="s2",pod="b",container="app"}', values: '1+0x40'}
-  - {series: 'kube_pod_container_status_running{cluster="test",namespace="l1",pod="c",container="app"}', values: '1+0x40'}
-  - {series: 'container_cpu_usage_seconds_total{cluster="test",namespace="s1",pod="a",container="app"}', values: '0+30x40'}
-  - {series: 'container_cpu_usage_seconds_total{cluster="test",namespace="s2",pod="b",container="app"}', values: '0+15x40'}
-  - {series: 'container_cpu_usage_seconds_total{cluster="test",namespace="l1",pod="c",container="app"}', values: '0+15x40'}
-  - {series: 'container_memory_working_set_bytes{cluster="test",namespace="s1",pod="a",container="app"}', values: '1073741824+0x40'}
-  - {series: 'container_memory_working_set_bytes{cluster="test",namespace="s2",pod="b",container="app"}', values: '2147483648+0x40'}
-  - {series: 'container_memory_working_set_bytes{cluster="test",namespace="l1",pod="c",container="app"}', values: '1073741824+0x40'}
-  - {series: 'capsule_tenant_resource_limit{cluster="test",tenant="solar",resourcequotaindex="0",resource="limits.cpu"}', values: '4+0x40'}
-  - {series: 'capsule_tenant_resource_usage{cluster="test",tenant="solar",resourcequotaindex="0",resource="limits.cpu"}', values: '2+0x40'}
-  - {series: 'capsule_global_resource_quota_limit{cluster="test",global_resource_quota="compute",resource="limits.cpu"}', values: '8+0x40'}
-  - {series: 'capsule_global_resource_quota_usage{cluster="test",global_resource_quota="compute",resource="limits.cpu"}', values: '5+0x40'}
-  - {series: 'capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="s1",resource="limits.cpu"}', values: '2+0x40'}
-  - {series: 'capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="s2",resource="limits.cpu"}', values: '3+0x40'}
-  - {series: 'capsule_pool_limit{cluster="test",pool="pool",resource="cpu"}', values: '16+0x40'}
-  - {series: 'capsule_pool_usage{cluster="test",pool="pool",resource="cpu"}', values: '2+0x40'}
-  - {series: 'capsule_pool_namespace_usage{cluster="test",pool="pool",resource="cpu",target_namespace="s1"}', values: '2+0x40'}
-  - {series: 'capsule_custom_quota_resource_limit{cluster="test",custom_quota="widgets",target_namespace="s1"}', values: '5+0x40'}
-  - {series: 'capsule_custom_quota_resource_usage{cluster="test",custom_quota="widgets",target_namespace="s1"}', values: '1+0x40'}
-  - {series: 'capsule_global_custom_quota_resource_limit{cluster="test",custom_quota="global-widgets"}', values: '6+0x40'}
-  - {series: 'capsule_global_custom_quota_resource_usage{cluster="test",custom_quota="global-widgets"}', values: '2+0x40'}
-  - {series: 'capsule_global_resource_quota_limit{cluster="test",global_resource_quota="shared",resource="limits.cpu"}', values: '20+0x40'}
-  - {series: 'capsule_global_resource_quota_usage{cluster="test",global_resource_quota="shared",resource="limits.cpu"}', values: '6+0x40'}
-  - {series: 'capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s1",resource="limits.cpu"}', values: '2+0x40'}
-  - {series: 'capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="l1",resource="limits.cpu"}', values: '4+0x40'}
-  - {series: 'capsule_global_resource_quota_limit{cluster="test",global_resource_quota="empty-compute",resource="limits.cpu"}', values: '4+0x40'}
-  - {series: 'capsule_global_resource_quota_usage{cluster="test",global_resource_quota="empty-compute",resource="limits.cpu"}', values: '0+0x40'}
-  - {series: 'capsule_global_resource_quota_limit{cluster="test",global_resource_quota="compute",resource="requests.memory"}', values: '2147483648+0x40'}
-  - {series: 'capsule_global_resource_quota_usage{cluster="test",global_resource_quota="compute",resource="requests.memory"}', values: '1073741824+0x40'}
-  - {series: 'capsule_tenant_resource_limit{cluster="test",tenant="solar",resourcequotaindex="0",resource="requests.nvidia.com/gpu"}', values: '2+0x40'}
-  promql_expr_test:
-  - expr: 'tenant:billing_cpu_cores{tenant="solar"}'
-    eval_time: 5m
-    exp_samples:
-    - {labels: 'tenant:billing_cpu_cores{cluster="test",tenant="solar",currency="USD"}', value: 3}
-  - expr: 'tenant:billing_total_hourly:rate{tenant="solar"}'
-    eval_time: 5m
-    exp_samples:
-    - {labels: 'tenant:billing_total_hourly:rate{cluster="test",tenant="solar",currency="USD"}', value: 17.548387096774192}
-  - expr: 'tenant:billing_total_hourly:rate{tenant="empty"}'
-    eval_time: 5m
-    exp_samples:
-    - {labels: 'tenant:billing_total_hourly:rate{cluster="test",tenant="empty",currency="USD"}', value: 1.053763440860215}
-  - expr: 'sum(tenant:billing_quota_detail{quota="shared",field="Assigned units"})'
-    eval_time: 5m
-    exp_samples:
-    - {labels: '{}', value: 20}
-  - expr: 'tenant:billing_quota_detail{tenant="solar",quota="compute",resource="requests.memory",field="Assigned units"}'
-    eval_time: 5m
-    exp_samples:
-    - {labels: 'tenant:billing_quota_detail{cluster="test",tenant="solar",currency="USD",system="GlobalResourceQuota",quota="compute",resource="requests.memory",unit="GiB",field="Assigned units"}', value: 2}
-  - expr: 'tenant:billing_quota_detail{tenant="solar",resource="requests.nvidia.com/gpu",field="Monthly unit price"}'
-    eval_time: 5m
-    exp_samples:
-    - {labels: 'tenant:billing_quota_detail{cluster="test",tenant="solar",currency="USD",system="TenantResourceQuota",quota="0",resource="requests.nvidia.com/gpu",unit="units",field="Monthly unit price"}', value: 0}
-  - expr: 'count(count by(system) (tenant:billing_quota_detail{tenant="solar"}))'
-    eval_time: 5m
-    exp_samples:
-    - {labels: '{}', value: 5}
-  - expr: 'sum_over_time(tenant:billing_total_cost:sum{tenant="solar"}[2m])'
-    eval_time: 5m
-    exp_samples:
-    - {labels: '{cluster="test",tenant="solar",currency="USD"}', value: 0.5849462365591398}
-- name: missing usage input never becomes a free priced CPU or memory charge
-  interval: 15s
-  input_series:
-  - {series: 'up{cluster="test",billing_source="capsule"}', values: '1+0x40'}
-  - {series: 'up{cluster="test",billing_source="usage"}', values: '0+0x40'}
-  - {series: 'up{cluster="test",billing_source="inventory"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="empty"}', values: '0+0x40'}
-  promql_expr_test:
-  - {expr: 'tenant:billing_total_hourly:rate', eval_time: 5m, exp_samples: []}
-  - expr: 'tenant:billing_complete:info{tenant="empty"}'
-    eval_time: 5m
-    exp_samples:
-    - {labels: 'tenant:billing_complete:info{cluster="test",tenant="empty",currency="USD"}', value: 0}
-- name: partial container telemetry and unassigned shared quota stay incomplete
-  interval: 15s
-  input_series:
-  - {series: 'up{cluster="test",billing_source="capsule"}', values: '1+0x40'}
-  - {series: 'up{cluster="test",billing_source="usage"}', values: '1+0x40'}
-  - {series: 'up{cluster="test",billing_source="inventory"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="solar"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_count{cluster="test",tenant="lunar"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}', values: '1+0x40'}
-  - {series: 'capsule_tenant_namespace_relationship{cluster="test",tenant="lunar",target_namespace="l1"}', values: '1+0x40'}
-  - {series: 'kube_pod_container_status_running{cluster="test",namespace="s1",pod="a",container="app"}', values: '1+0x40'}
-  - {series: 'kube_pod_container_status_running{cluster="test",namespace="s1",pod="b",container="app"}', values: '1+0x40'}
-  - {series: 'container_cpu_usage_seconds_total{cluster="test",namespace="s1",pod="a",container="app"}', values: '0+15x40'}
-  - {series: 'container_memory_working_set_bytes{cluster="test",namespace="s1",pod="a",container="app"}', values: '1073741824+0x40'}
-  - {series: 'capsule_global_resource_quota_limit{cluster="test",global_resource_quota="unassigned-shared",resource="limits.cpu"}', values: '20+0x40'}
-  - {series: 'capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="unassigned-shared",target_namespace="s1",resource="limits.cpu"}', values: '2+0x40'}
-  - {series: 'capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="unassigned-shared",target_namespace="l1",resource="limits.cpu"}', values: '4+0x40'}
-  promql_expr_test:
-  - {expr: 'tenant:billing_component_hourly:rate{tenant="solar",component=~"cpu|memory"}', eval_time: 5m, exp_samples: []}
-  - {expr: 'tenant:billing_quota_detail{quota="unassigned-shared",field="Assigned units"}', eval_time: 5m, exp_samples: []}
-  - {expr: 'tenant:billing_component_hourly:rate{tenant="lunar",component="quota"}', eval_time: 5m, exp_samples: []}
-  - {expr: 'tenant:billing_total_hourly:rate', eval_time: 5m, exp_samples: []}
+  - name: existing metrics from all five systems; quantities billed once at their real scope
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+        values: 2+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s2"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="lunar"}
+        values: 2+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="lunar",target_namespace="l1"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="lunar",target_namespace="l2"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="empty"}
+        values: 0+0x20
+      - series: capsule_tenant_resource_usage{cluster="test",tenant="solar",resourcequotaindex="0",resource="requests.cpu"}
+        values: 3+0x20
+      - series: capsule_tenant_resource_limit{cluster="test",tenant="solar",resourcequotaindex="0",resource="requests.cpu"}
+        values: 8+0x20
+      - series: capsule_tenant_resource_limit{cluster="test",tenant="solar",resourcequotaindex="0",resource="requests.nvidia.com/gpu"}
+        values: 2+0x20
+      - series: capsule_tenant_namespace_resource_usage{cluster="test",tenant="lunar",resourcequotaindex="0",target_namespace="l1",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_resource_usage{cluster="test",tenant="lunar",resourcequotaindex="0",target_namespace="l2",resource="requests.cpu"}
+        values: 2+0x20
+      - series: capsule_tenant_namespace_resource_limit{cluster="test",tenant="lunar",resourcequotaindex="0",target_namespace="l1",resource="requests.cpu"}
+        values: 4+0x20
+      - series: capsule_tenant_namespace_resource_limit{cluster="test",tenant="lunar",resourcequotaindex="0",target_namespace="l2",resource="requests.cpu"}
+        values: 4+0x20
+      - series: kube_customresource_capsule_global_resource_quota_info{cluster="test",global_resource_quota="compute",tenant="solar"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_usage{cluster="test",global_resource_quota="compute",resource="requests.cpu"}
+        values: 5+0x20
+      - series: capsule_global_resource_quota_limit{cluster="test",global_resource_quota="compute",resource="requests.cpu"}
+        values: 8+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="s1",resource="requests.cpu",namespace="capsule-system"}
+        values: 2+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="s2",resource="requests.cpu",namespace="capsule-system"}
+        values: 3+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="s1",resource="limits.memory"}
+        values: 2147483648+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="compute",target_namespace="s2",resource="limits.memory"}
+        values: 1073741824+0x20
+      - series: capsule_pool_limit{cluster="test",pool="compute",resource="requests.cpu"}
+        values: 100+0x20
+      - series: capsule_pool_namespace_usage{cluster="test",pool="compute",target_namespace="s1",resource="requests.cpu"}
+        values: 4+0x20
+      - series: capsule_custom_quota_resource_usage{cluster="test",custom_quota="widgets",target_namespace="s1"}
+        values: 5+0x20
+      - series: capsule_custom_quota_resource_limit{cluster="test",custom_quota="widgets",target_namespace="s1"}
+        values: 10+0x20
+      - series: kube_customresource_capsule_global_custom_quota_info{cluster="test",custom_quota="global-widgets",tenant="solar"}
+        values: 1+0x20
+      - series: capsule_global_custom_quota_resource_usage{cluster="test",custom_quota="global-widgets"}
+        values: 4+0x20
+      - series: capsule_global_custom_quota_resource_limit{cluster="test",custom_quota="global-widgets"}
+        values: 10+0x20
+      - series: capsule_global_custom_quota_resource_item_usage{cluster="test",custom_quota="global-widgets",target_namespace="s1",name="a",kind="ConfigMap",group=""}
+        values: 2+0x20
+      - series: capsule_global_custom_quota_resource_item_usage{cluster="test",custom_quota="global-widgets",target_namespace="s2",name="b",kind="ConfigMap",group=""}
+        values: 1+0x20
+      - series: capsule_global_custom_quota_resource_item_usage{cluster="test",custom_quota="global-widgets",target_namespace="",name="cluster",kind="Node",group=""}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_usage{cluster="test",global_resource_quota="shared",resource="requests.cpu"}
+        values: 3+0x20
+      - series: capsule_global_resource_quota_limit{cluster="test",global_resource_quota="shared",resource="requests.cpu"}
+        values: 100+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s1",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="l1",resource="requests.cpu"}
+        values: 2+0x20
+      - series: kube_customresource_capsule_global_resource_quota_info{cluster="test",global_resource_quota="empty",tenant="empty"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_limit{cluster="test",global_resource_quota="empty",resource="requests.cpu"}
+        values: 10+0x20
+      - series: capsule_global_resource_quota_usage{cluster="test",global_resource_quota="empty",resource="requests.cpu"}
+        values: 0+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: sum(capsule:billing:total_hourly:rate{tenant="solar"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 40
+      - expr: sum(capsule:billing:total_hourly:rate{tenant="lunar"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 12
+      - expr: sum(capsule:billing:total_hourly:rate{tenant="empty"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: sum(capsule:billing:namespace_total_hourly:rate{namespace="s1"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 23.5
+      - expr: sum(capsule:billing:namespace_total_hourly:rate{namespace="s2"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 8.5
+      - expr: count(count by(system) (capsule:billing:quota_detail{tenant="solar"}))
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 5
+      - expr: sum(capsule:billing:quota_detail{system="ResourcePool",field="Allocated units"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 4
+      - expr: sum(capsule:billing:charge_hourly:rate{system="GlobalResourceQuota",quota="shared"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 6
+      - expr: capsule:billing:quota_detail{system="ResourcePool",field="Quota limit units"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: capsule:billing:charge_hourly:rate{tenant="solar",system="GlobalResourceQuota",scope="tenant"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: count(capsule:billing:quota_detail{field="Unit price",resource="requests.nvidia.com/gpu"} == 0)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+      - expr: capsule:billing:charge_hourly:rate{namespace="capsule-system"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: '{__name__=~"capsule:billing:.*",__name__!~"capsule:billing:internal:.*",tenant=""}'
+        eval_time: 5m
+        exp_samples: []
+  - name: one CPU reserved for ten minutes retains one sixth of its hourly charge
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="short"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="short",target_namespace="job"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="short",target_namespace="job",resource="requests.cpu"}
+        values: 1+0x9 0+0x10
+    promql_expr_test:
+      - expr: sum(sum_over_time(capsule:billing:cost:sum{component="quota"}[11m]))
+        eval_time: 10m
+        exp_samples:
+          - labels: '{}'
+            value: 0.3333333333333333
+      - expr: sum(capsule:billing:charge_hourly:rate{component="quota"})
+        eval_time: 15m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: sum(sum_over_time(capsule:billing:cost:sum{component="quota"}[20m]))
+        eval_time: 15m
+        exp_samples:
+          - labels: '{}'
+            value: 0.3333333333333333
+  - name: a known priced quota with missing usage cannot become free
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="missing"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="missing",target_namespace="m1"}
+        values: 1+0x20
+      - series: capsule_custom_quota_resource_limit{cluster="test",custom_quota="widgets",target_namespace="m1"}
+        values: 10+0x20
+    promql_expr_test:
+      - expr: capsule:billing:total_hourly:rate
+        eval_time: 5m
+        exp_samples: []
+      - expr: sum(capsule:billing:complete:info)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+  - name: unattributed global usage stays unavailable without inventing Tenant ownership
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="unknown"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="unknown",target_namespace="u1"}
+        values: 1+0x20
+      - series: capsule_global_custom_quota_resource_usage{cluster="test",custom_quota="global-widgets"}
+        values: 2+0x20
+      - series: kube_customresource_capsule_global_custom_quota_info{cluster="test",custom_quota="global-widgets",tenant="does-not-exist"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: capsule:billing:total_hourly:rate
+        eval_time: 5m
+        exp_samples: []
+      - expr: sum(capsule:billing:complete:info)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+  - name: invalid reported quantities cannot become a free complete bill
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="invalid"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="invalid",target_namespace="i1"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="broken",target_namespace="i1",resource="requests.cpu"}
+        values: NaN+0x20
+    promql_expr_test:
+      - expr: capsule:billing:total_hourly:rate
+        eval_time: 5m
+        exp_samples: []
+  - name: global owner metadata outages cannot keep billing a stale owner
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 0+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+        values: 0+0x20
+      - series: capsule_global_custom_quota_resource_usage{cluster="test",custom_quota="global-widgets"}
+        values: 2+0x20
+      - series: kube_customresource_capsule_global_custom_quota_info{cluster="test",custom_quota="global-widgets",tenant="solar"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: capsule:billing:total_hourly:rate
+        eval_time: 5m
+        exp_samples: []

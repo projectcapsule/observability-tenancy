@@ -4,97 +4,241 @@
   "properties": {
     "pricing": {
       "type": "object",
+      "required": [
+        "currency",
+        "rules"
+      ],
       "properties": {
-        "tenantMonthly": {
-          "type": "number",
-          "minimum": 0
-        },
-        "namespaceMonthly": {
-          "type": "number",
-          "minimum": 0
-        },
-        "cpuCoreHour": {
-          "type": "number",
-          "minimum": 0
-        },
-        "memoryGiBHour": {
-          "type": "number",
-          "minimum": 0
-        },
-        "ingressGiB": {
-          "type": "number",
-          "minimum": 0
-        },
-        "egressGiB": {
-          "type": "number",
-          "minimum": 0
-        },
         "currency": {
           "type": "string",
           "pattern": "^[A-Z]{3}$"
         },
-        "resources": {
-          "type": "object",
-          "additionalProperties": {
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
             "type": "object",
             "required": [
-              "monthly",
-              "unitSize",
-              "unit"
+              "name",
+              "match",
+              "quotaSystems"
             ],
             "properties": {
-              "monthly": {
-                "type": "number",
-                "minimum": 0
-              },
-              "unitSize": {
-                "type": "number",
-                "exclusiveMinimum": 0
-              },
-              "unit": {
+              "name": {
                 "type": "string",
-                "minLength": 1
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$"
+              },
+              "match": {
+                "type": "object",
+                "properties": {
+                  "tenantSelector": {
+                    "type": "object",
+                    "required": [
+                      "matchLabels"
+                    ],
+                    "properties": {
+                      "matchLabels": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "propertyNames": {
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "namespaceSelector": {
+                    "type": "object",
+                    "required": [
+                      "matchLabels"
+                    ],
+                    "properties": {
+                      "matchLabels": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "additionalProperties": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "propertyNames": {
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "quotaSystems": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "TenantResourceQuota",
+                    "GlobalResourceQuota",
+                    "ResourcePool",
+                    "CustomQuota",
+                    "GlobalCustomQuota"
+                  ]
+                }
+              },
+              "tenant": {
+                "type": "object",
+                "required": [
+                  "price",
+                  "period"
+                ],
+                "properties": {
+                  "price": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "period": {
+                    "enum": [
+                      "hour",
+                      "day",
+                      "month"
+                    ]
+                  },
+                  "unitSize": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "namespace": {
+                "type": "object",
+                "required": [
+                  "price",
+                  "period"
+                ],
+                "properties": {
+                  "price": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "period": {
+                    "enum": [
+                      "hour",
+                      "day",
+                      "month"
+                    ]
+                  },
+                  "unitSize": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              "resources": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "price",
+                    "period"
+                  ],
+                  "properties": {
+                    "price": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "period": {
+                      "enum": [
+                        "hour",
+                        "day",
+                        "month"
+                      ]
+                    },
+                    "unitSize": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "propertyNames": {
+                  "minLength": 1
+                }
               }
             },
             "additionalProperties": false
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
-    "quotaAssignments": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "system",
-          "quota",
-          "tenant",
-          "fraction"
-        ],
-        "properties": {
-          "system": {
-            "enum": [
-              "GlobalResourceQuota",
-              "GlobalCustomQuota",
-              "ResourcePool"
-            ]
-          },
-          "quota": {
-            "type": "string",
-            "minLength": 1
-          },
-          "tenant": {
-            "type": "string",
-            "minLength": 1
-          },
-          "fraction": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          }
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "capsuleHealthSelector": {
+          "type": "string",
+          "minLength": 1
         },
-        "additionalProperties": false
-      }
+        "metadataHealthSelector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "namespaceLabels": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenantLabels": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "usageMeters": false,
+    "quotaAssignments": false,
+    "usage": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "healthSelector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "emptyNamespacesQuery": {
+          "type": "string"
+        },
+        "queries": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._/-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

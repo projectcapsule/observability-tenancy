@@ -1,6 +1,6 @@
 {{- if .Values.prometheus.enabled }}
 {{- $url := required "prometheus.remoteWriteURL is required" .Values.prometheus.remoteWriteURL }}
-{{- if not .Values.prometheus.scrapeConfigs }}{{ fail "prometheus.scrapeConfigs must include Capsule, usage and inventory sources" }}{{ end }}
+{{- if not .Values.prometheus.scrapeConfigs }}{{ fail "prometheus.scrapeConfigs must include the Capsule source and metadata sources used by selectors" }}{{ end }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -12,11 +12,8 @@ metadata:
   name: {{ .Release.Namespace }}-{{ .Release.Name }}
 rules:
 - apiGroups: [""]
-  resources: [nodes, services, endpoints, pods]
+  resources: [namespaces, services, endpoints, pods]
   verbs: [get, list, watch]
-- apiGroups: [""]
-  resources: [nodes/metrics]
-  verbs: [get]
 - nonResourceURLs: [/metrics]
   verbs: [get]
 ---
@@ -107,10 +104,17 @@ spec:
     seccompProfile: {type: RuntimeDefault}
   remoteWrite:
   - url: {{ $url | quote }}
+    {{- with .Values.prometheus.remoteWriteHeaders }}
+    headers:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     writeRelabelConfigs:
     - sourceLabels: [__name__, tenant]
-      regex: 'tenant:billing_.*;.+'
+      regex: 'capsule:billing:.*;.+'
       action: keep
+    - sourceLabels: [__name__]
+      regex: 'capsule:billing:internal:.*'
+      action: drop
     - regex: prometheus|prometheus_replica
       action: labeldrop
     queueConfig:

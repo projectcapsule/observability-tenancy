@@ -31,6 +31,9 @@ tenant:
   header: "X-Tenant-Header"
   default: "defaulttenant"
   acceptAll: true
+metricRoutes:
+  - match: '"cost_center" in labels'
+    organization: 'labels["cost_center"]'
 timeout: 7s
 timeoutShutdown: 2s
 maxConnectionDuration: 10s
@@ -55,6 +58,7 @@ selector:
 		Expect(cfg.Backend.URL).To(Equal("http://backend.example.com"))
 		Expect(cfg.Tenant).NotTo(BeNil())
 		Expect(cfg.Tenant.Labels).To(Equal([]string{"mytenant"}))
+		Expect(cfg.MetricRoutes).To(Equal([]config.MetricRoute{{Match: `"cost_center" in labels`, Organization: `labels["cost_center"]`}}))
 		Expect(cfg.Tenant.Prefix).To(Equal("pfx-"))
 		Expect(cfg.Tenant.PrefixPreferSource).To(BeTrue())
 		Expect(cfg.Tenant.Header).To(Equal("X-Tenant-Header"))

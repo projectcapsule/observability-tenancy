@@ -51,31 +51,60 @@ func TestLabelRewriteAndRequestMappingCache(t *testing.T) {
 	}
 }
 
-func TestCapsuleTenantMetricRouting(t *testing.T) {
-	cfg := &config.TenantConfig{Labels: []string{"namespace"}, CapsuleTenantLabel: "tenant", Default: "fallback", Prefix: "p-"}
+func TestTenantMetricRouting(t *testing.T) {
+	cfg := &config.TenantConfig{Labels: []string{"namespace"}, Default: "fallback", Prefix: "p-"}
 	store := stores.NewNamespaceStore()
 	for name, org := range map[string]string{"solar": "org-a", "lunar": "org-b", "invalid": "a,b"} {
 		store.UpdateTenant(&capsulev1beta2.Tenant{ObjectMeta: metav1.ObjectMeta{Name: name, Annotations: map[string]string{meta.AnnotationOrg: org}}}, cfg)
 	}
 	store.Update(&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "solar", Annotations: map[string]string{meta.AnnotationOrg: "namespace-org"}}}, cfg)
-	h := &handler.Handler{Log: logr.Discard(), Store: store, Config: config.Config{Tenant: cfg}}
+	h, _ := batchFixture(0, 1)
+	h.Config = config.Config{Tenant: cfg}
+	h.Store = store
+
 	for _, tc := range []struct {
-		name, namespace, tenant, want string
-		invalid                       bool
+		name    string
+		labels  []prompb.Label
+		want    string
+		invalid bool
+		remove  string
 	}{
-		{name: "tenant without namespaces", tenant: "solar", want: "p-org-a"},
-		{name: "second tenant", tenant: "lunar", want: "p-org-b"},
-		{name: "namespace is authoritative", namespace: "solar", tenant: "lunar", want: "p-namespace-org"},
-		{name: "unknown does not use default", tenant: "missing", invalid: true},
-		{name: "empty does not use default", tenant: "", invalid: true},
-		{name: "invalid metadata does not use default", tenant: "invalid", invalid: true},
+		{name: "tenant without namespaces", labels: []prompb.Label{{Name: "tenant", Value: "solar"}}, want: "p-org-a"},
+		{name: "second tenant", labels: []prompb.Label{{Name: "tenant", Value: "lunar"}}, want: "p-org-b"},
+		{name: "alternate tenant label", labels: []prompb.Label{{Name: "capsule_tenant", Value: "solar"}}, want: "p-org-a"},
+		{name: "tenant takes precedence over namespace", labels: []prompb.Label{{Name: "namespace", Value: "solar"}, {Name: "tenant", Value: "lunar"}}, want: "p-org-b"},
+		{name: "alternate tenant label takes precedence", labels: []prompb.Label{{Name: "namespace", Value: "solar"}, {Name: "capsule_tenant", Value: "lunar"}}, want: "p-org-b"},
+		{name: "rule precedence before wire order", labels: []prompb.Label{{Name: "capsule_tenant", Value: "lunar"}, {Name: "namespace", Value: "solar"}, {Name: "tenant", Value: "solar"}}, want: "p-org-a"},
+		{name: "rule precedence with reversed wire order", labels: []prompb.Label{{Name: "tenant", Value: "solar"}, {Name: "namespace", Value: "solar"}, {Name: "capsule_tenant", Value: "lunar"}}, want: "p-org-a"},
+		{name: "namespace fallback", labels: []prompb.Label{{Name: "namespace", Value: "solar"}}, want: "p-namespace-org"},
+		{name: "unknown does not use default", labels: []prompb.Label{{Name: "tenant", Value: "missing"}}, invalid: true},
+		{name: "unknown does not use namespace or alternate label", labels: []prompb.Label{{Name: "namespace", Value: "solar"}, {Name: "tenant", Value: "missing"}, {Name: "capsule_tenant", Value: "solar"}}, invalid: true},
+		{name: "empty does not use namespace", labels: []prompb.Label{{Name: "namespace", Value: "solar"}, {Name: "tenant", Value: ""}}, invalid: true},
+		{name: "invalid metadata does not use default", labels: []prompb.Label{{Name: "tenant", Value: "invalid"}}, invalid: true},
+		{name: "conflicting duplicate label", labels: []prompb.Label{{Name: "tenant", Value: "solar"}, {Name: "tenant", Value: "lunar"}}, invalid: true},
+		{name: "remove selected tenant label only", labels: []prompb.Label{{Name: "namespace", Value: "solar"}, {Name: "capsule_tenant", Value: "lunar"}}, want: "p-org-b", remove: "capsule_tenant"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			series := prompb.TimeSeries{Labels: []prompb.Label{{Name: "tenant", Value: tc.tenant}}}
-			if tc.namespace != "" {
-				series.Labels = append(series.Labels, prompb.Label{Name: "namespace", Value: tc.namespace})
+			definitions := []config.MetricRoute{
+				{Match: `"tenant" in labels`, CapsuleTenant: `labels["tenant"]`},
+				{Match: `!("tenant" in labels) && "capsule_tenant" in labels`, CapsuleTenant: `labels["capsule_tenant"]`},
 			}
-			got, err := processTimeseries(h, handler.NewTenantResolver(h, &fh.Request{}), &series)
+			if tc.remove != "" {
+				for i := range definitions {
+					definitions[i].RemoveLabels = []string{tc.remove}
+				}
+			}
+			routes, err := compileMetricRoutes(definitions)
+			if err != nil {
+				t.Fatal(err)
+			}
+			series := prompb.TimeSeries{Labels: tc.labels}
+			requests, err := createTenantRequestsWithRoutes(h, &fh.Request{}, &prompb.WriteRequest{Timeseries: []prompb.TimeSeries{series}}, routes)
+			var got string
+			if err == nil && len(requests) == 1 {
+				got = requests[0].Tenant
+				series = requests[0].Payload.(*prompb.WriteRequest).Timeseries[0]
+			}
 			if tc.invalid {
 				if err == nil {
 					t.Fatal("invalid Tenant accepted")
@@ -85,8 +114,12 @@ func TestCapsuleTenantMetricRouting(t *testing.T) {
 			if err != nil || got != tc.want {
 				t.Fatalf("route=%q err=%v want=%q", got, err, tc.want)
 			}
+			if tc.remove != "" && !reflect.DeepEqual(series.Labels, []prompb.Label{{Name: "namespace", Value: "solar"}}) {
+				t.Fatalf("selected routing label was not removed: %v", series.Labels)
+			}
 		})
 	}
+	cfg.LabelRemove = false
 	resolver := handler.NewTenantResolver(h, &fh.Request{})
 	if _, err := resolver.Resolve("capsule/solar"); err != nil {
 		t.Fatal(err)
@@ -104,7 +137,6 @@ func TestCapsuleTenantMetricRouting(t *testing.T) {
 	if _, err := handler.NewTenantResolver(h, &fh.Request{}).ResolveCapsule("solar"); err == nil {
 		t.Fatal("deleted Tenant still routes")
 	}
-	cfg.CapsuleTenantLabel = ""
 	series := prompb.TimeSeries{Labels: []prompb.Label{{Name: "tenant", Value: "unknown"}}}
 	if got, err := processTimeseries(h, handler.NewTenantResolver(h, &fh.Request{}), &series); err != nil || got != "p-fallback" {
 		t.Fatalf("disabled routing changed legacy fallback: %q %v", got, err)

@@ -25,7 +25,7 @@ application-owned metadata uses `observability.addons.projectcapsule.dev/`.
 
 | Component | Org source | Label and annotation support | Destinations |
 | --- | --- | --- | --- |
-| `cortex-proxy` | Namespace named by each series' configured namespace label | Annotation first; same-key label fallback | One resolved org per namespace |
+| `cortex-proxy` | CEL org/Tenant targets, otherwise configured namespace labels | Annotation first; same-key label fallback | One resolved org per series |
 | `loki-proxy` | Namespace named by each stream's configured namespace label | Annotation first; same-key label fallback | One resolved org per namespace |
 | `otlp-proxy` | Live Namespace of the verified ServiceAccount | Annotation first; same-key label fallback | One resolved org per request |
 | ServiceAccount write authorization | Live Namespace of the verified account | Same resolution as the write proxies | One inherited org; account metadata cannot choose it |
@@ -124,7 +124,8 @@ stay in annotations; no duplicate rule object is needed per destination.
 
 ## Namespace discovery and fallback
 
-The metrics/log payload label identifies a Namespace, not a trusted org ID:
+The payload labels listed in `tenant.labels` identify Namespaces, not trusted
+org IDs:
 
 ```yaml
 tenant:
@@ -136,6 +137,12 @@ Existing metrics/log deployments can choose `tenant.default` for unmatched
 telemetry or `tenant.setNamespaceAsDefault` when no org metadata exists.
 ServiceAccounts do not inherit the static fallback org. The OTLP proxy requires
 an explicit mapping; it provides no default org or namespace-name fallback.
+
+Cortex can also route by arbitrary metric labels using `metricRoutes` CEL
+expressions. Direct `organization` targets return backend IDs; `capsuleTenant`
+targets resolve watched Tenant org metadata. Matching routes supersede namespace
+lookup, and invalid explicit destinations reject the batch. See
+[CEL routing]({{< relref "/docs/metrics/cortex-proxy/usage#cel-metric-routing" >}}).
 
 ## Provisioning with Capsule
 

@@ -1,0 +1,184 @@
+rule_files:
+  - billing.rules.yaml
+evaluation_interval: 1m
+fuzzy_compare: true
+tests:
+  - name: mixed namespace tariffs, first match, no per-Tenant configuration and no pool double charge
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+        values: 2+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s2"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="premium"}
+        values: 2+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="premium",target_namespace="p1"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="premium",target_namespace="p2"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="s1",label_environment="prod"}
+        values: 1+0x20
+      - series: kube_customresource_capsule_tenant_labels{cluster="test",tenant="solar",label_plan="basic"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="s2",label_environment="dev"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="p1",label_environment="prod"}
+        values: 1+0x20
+      - series: kube_customresource_capsule_tenant_labels{cluster="test",tenant="premium",label_plan="premium"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="p2",label_environment="staging"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s1",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s2",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="p1",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="p2",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_pool_namespace_usage{cluster="test",pool="other",target_namespace="s1",resource="requests.cpu"}
+        values: 100+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="enterprise"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="enterprise",target_namespace="e1"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="e1",label_environment="prod"}
+        values: 1+0x20
+      - series: kube_customresource_capsule_tenant_labels{cluster="test",tenant="enterprise",label_plan="enterprise"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="e1",resource="requests.cpu"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_resource_usage{cluster="test",tenant="solar",resourcequotaindex="0",target_namespace="s1",resource="requests.cpu"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: sum(capsule:billing:total_hourly:rate{tenant="solar"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 10
+      - expr: sum(capsule:billing:total_hourly:rate{tenant="premium"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 10.5
+      - expr: sum(capsule:billing:charge_hourly:rate{namespace="p2"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 1.5
+      - expr: capsule:billing:charge_hourly:rate{pricing_rule="shadowed-production"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: sum(capsule:billing:charge_hourly:rate{system="ResourcePool"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+      - expr: count(capsule:billing:charge_hourly:rate{component="base"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: count(capsule:billing:complete:info == 1)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: sum(capsule:billing:total_hourly:rate{tenant="enterprise"})
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 21
+  - name: metadata outage cannot fall through to a cheaper tariff
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 0+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s1",resource="requests.cpu"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: capsule:billing:total_hourly:rate
+        eval_time: 5m
+        exp_samples: []
+      - expr: sum(capsule:billing:complete:info)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+  - name: contradictory namespace metadata does not pick an arbitrary price
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="s1",label_environment="prod"}
+        values: 1+0x20
+      - series: kube_customresource_capsule_tenant_labels{cluster="test",tenant="solar",label_plan="basic"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="s1",label_environment="dev"}
+        values: 1+0x20
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s1",resource="requests.cpu"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: capsule:billing:total_hourly:rate
+        eval_time: 5m
+        exp_samples: []
+      - expr: sum(capsule:billing:complete:info)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{}'
+            value: 0
+  - name: a label change switches tariffs without rewriting earlier costs
+    interval: 1m
+    input_series:
+      - series: up{cluster="test",billing_source="capsule"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_count{cluster="test",tenant="solar"}
+        values: 1+0x20
+      - series: capsule_tenant_namespace_relationship{cluster="test",tenant="solar",target_namespace="s1"}
+        values: 1+0x20
+      - series: up{cluster="test",billing_source="metadata"}
+        values: 1+0x20
+      - series: kube_customresource_capsule_tenant_labels{cluster="test",tenant="solar",label_plan="basic"}
+        values: 1+0x20
+      - series: kube_namespace_labels{cluster="test",namespace="s1",label_environment="prod"}
+        values: 1+0x4 stale
+      - series: kube_namespace_labels{cluster="test",namespace="s1",label_environment="dev"}
+        values: _ _ _ _ _ 1+0x15
+      - series: capsule_global_resource_quota_namespace_usage{cluster="test",global_resource_quota="shared",target_namespace="s1",resource="requests.cpu"}
+        values: 1+0x20
+    promql_expr_test:
+      - expr: sum(capsule:billing:total_hourly:rate)
+        eval_time: 4m
+        exp_samples:
+          - labels: '{}'
+            value: 8
+      - expr: sum(capsule:billing:total_hourly:rate)
+        eval_time: 7m
+        exp_samples:
+          - labels: '{}'
+            value: 3
+      - expr: sum(sum_over_time(capsule:billing:total_cost:sum[8m]))
+        eval_time: 7m
+        exp_samples:
+          - labels: '{}'
+            value: 0.8166666666666667

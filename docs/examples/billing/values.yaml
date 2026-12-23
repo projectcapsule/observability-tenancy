@@ -3,12 +3,6 @@
 cluster: example
 pricing:
   currency: USD
-  tenantMonthly: 0
-  namespaceMonthly: 0
-  cpuCoreHour: 0
-  memoryGiBHour: 0
-  ingressGiB: 0
-  egressGiB: 0
 prometheus:
   enabled: true
   remoteWriteURL: http://cortex-proxy.monitoring.svc:8080/push
@@ -23,28 +17,14 @@ prometheus:
     - {target_label: billing_source, replacement: capsule}
     metric_relabel_configs:
     - {source_labels: [__name__], regex: 'capsule_(tenant_.*|global_resource_quota_.*|global_custom_quota_.*|custom_quota_.*|pool_.*)', action: keep}
-  - job_name: billing-kubelet
-    scheme: https
-    authorization:
-      type: Bearer
-      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-    tls_config:
-      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-      insecure_skip_verify: true
-    metrics_path: /metrics/cadvisor
-    kubernetes_sd_configs:
-    - {role: node}
-    relabel_configs:
-    - {target_label: billing_source, replacement: usage}
-    metric_relabel_configs:
-    - {source_labels: [__name__], regex: 'container_cpu_usage_seconds_total|container_memory_working_set_bytes', action: keep}
-    - {source_labels: [namespace], regex: '.+', action: keep}
-  - job_name: billing-inventory
+  - job_name: billing-metadata
     static_configs:
     - targets: [kube-state-metrics.monitoring.svc:8080]
-      labels: {billing_source: inventory}
+      labels: {billing_source: metadata}
     metric_relabel_configs:
-    - {source_labels: [__name__], regex: 'kube_pod_(init_)?container_status_running', action: keep}
+    - source_labels: [__name__]
+      regex: 'kube_namespace_labels|kube_namespace_status_phase|kube_pod_status_phase|kube_customresource_capsule_(tenant_labels|global_resource_quota_info|global_custom_quota_info)'
+      action: keep
 dashboard:
   enabled: true
   datasourceUID: metrics

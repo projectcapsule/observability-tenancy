@@ -1,53 +1,26 @@
-{{- range $name := list "tenantMonthly" "namespaceMonthly" "cpuCoreHour" "memoryGiBHour" "ingressGiB" "egressGiB" -}}
-{{- if lt (float64 (index $.Values.pricing $name)) 0.0 }}{{ fail "prices must be nonnegative" }}{{ end -}}
-{{- end -}}
-{{- if not (regexMatch "^[A-Z]{3}$" .Values.pricing.currency) }}{{ fail "pricing.currency must be a three-letter currency code" }}{{ end -}}
-{{- if and (gt (float64 .Values.pricing.ingressGiB) 0.0) (empty .Values.metrics.ingressBytesPerSecond) }}{{ fail "positive ingress pricing requires an explicit boundary meter" }}{{ end -}}
-{{- if and (gt (float64 .Values.pricing.egressGiB) 0.0) (empty .Values.metrics.egressBytesPerSecond) }}{{ fail "positive egress pricing requires an explicit boundary meter" }}{{ end -}}
 {{- $spec := fromYaml (tpl (.Files.Get "files/rules.yaml") .) -}}
+{{- if hasKey $spec "Error" }}{{ fail $spec.Error }}{{ end -}}
 {{- $out := list -}}
-{{- $seen := dict -}}
-{{- $shares := dict -}}
 {{- range $rule := (index $spec.groups 0).rules -}}
-{{- if eq $rule.record "__assignments__" -}}
-  {{- range $.Values.quotaAssignments -}}
-    {{- if not (hasKey . "fraction") }}{{ fail "quota assignment fraction is required" }}{{ end -}}
-    {{- if or (empty .system) (empty .quota) (empty .tenant) }}{{ fail "quota assignments require system, quota and tenant" }}{{ end -}}
-    {{- $fraction := float64 .fraction -}}
-    {{- if or (lt $fraction 0.0) (gt $fraction 1.0) }}{{ fail "quota fractions must be between zero and one" }}{{ end -}}
-    {{- $key := printf "%s/%s" .system .quota -}}
-    {{- $id := printf "%s/%s" $key .tenant -}}
-    {{- if hasKey $seen $id }}{{ fail "duplicate quota assignment" }}{{ end -}}
-    {{- $_ := set $seen $id true -}}
-    {{- $sum := addf (default 0 (get $shares $key)) $fraction -}}
-    {{- if gt $sum 1.000000001 }}{{ fail "quota allocation fractions exceed one" }}{{ end -}}
-    {{- $_ := set $shares $key $sum -}}
-    {{- $labels := dict "cluster" $.Values.cluster "system" .system "quota" .quota "tenant" .tenant -}}
-    {{- $out = append $out (dict "record" "billing:explicit_assignment:share" "expr" (printf "vector(%v)" $fraction) "labels" $labels) -}}
-    {{- $selector := printf "cluster=%q,system=%q,quota=%q" $.Values.cluster .system .quota -}}
-    {{- $out = append $out (dict "record" "billing:explicit_quota_limit" "expr" (printf "billing:global_quota_limit{%s} * %v" $selector $fraction) "labels" $labels) -}}
-    {{- if eq $fraction 1.0 -}}
-      {{- $out = append $out (dict "record" "billing:explicit_quota_usage" "expr" (printf "billing:global_quota_usage{%s}" $selector) "labels" $labels) -}}
-    {{- end -}}
+  {{- $helper := "" -}}
+  {{- if eq $rule.record "__selection__" }}{{ $helper = "billing.selectionRules" }}{{ end -}}
+  {{- if eq $rule.record "__prices__" }}{{ $helper = "billing.priceRules" }}{{ end -}}
+  {{- if eq $rule.record "__usage__" }}{{ $helper = "billing.usageRules" }}{{ end -}}
+  {{- if $helper -}}
+    {{- $rules := fromYaml (include $helper $) -}}
+    {{- if hasKey $rules "Error" }}{{ fail $rules.Error }}{{ end -}}
+    {{- range $rules.rules }}{{ $out = append $out . }}{{ end -}}
+  {{- else -}}
+    {{- $out = append $out $rule -}}
   {{- end -}}
-{{- else if eq $rule.record "__resource_prices__" -}}
-  {{- range $key, $price := $.Values.pricing.resources -}}
-    {{- if or (le (float64 $price.unitSize) 0.0) (lt (float64 $price.monthly) 0.0) }}{{ fail "quota unitSize must be positive and prices nonnegative" }}{{ end -}}
-    {{- $base := printf "billing:quota_row:info{resource=%q} * 0 + " $key -}}
-    {{- $out = append $out (dict "record" "billing:quota_configured_unit_size" "expr" (printf "%s%v" $base $price.unitSize) "labels" (dict "unit" $price.unit "resource" $key)) -}}
-    {{- $out = append $out (dict "record" "billing:quota_configured_unit_price" "expr" (printf "%s%v" $base $price.monthly) "labels" (dict "unit" $price.unit "resource" $key)) -}}
-  {{- end -}}
-{{- else -}}
-  {{- $out = append $out $rule -}}
-{{- end -}}
 {{- end -}}
 {{- range $rule := $out -}}
-{{- if hasPrefix "tenant:" $rule.record -}}
-{{- $labels := default dict $rule.labels -}}
-{{- $_ := set $rule "expr" (printf "(%s) and on(cluster,tenant) billing:tenant:info" $rule.expr) -}}
-{{- $_ := set $labels "currency" $.Values.pricing.currency -}}
-{{- $_ := set $rule "labels" $labels -}}
-{{- end -}}
+  {{- if and (hasPrefix "capsule:billing:" $rule.record) (not (hasPrefix "capsule:billing:internal:" $rule.record)) -}}
+    {{- $labels := default dict $rule.labels -}}
+    {{- $_ := set $rule "expr" (printf "(%s) and on(cluster,tenant) capsule:billing:internal:tenant:info" $rule.expr) -}}
+    {{- $_ := set $labels "currency" $.Values.pricing.currency -}}
+    {{- $_ := set $rule "labels" $labels -}}
+  {{- end -}}
 {{- end -}}
 {{- $_ := set (index $spec.groups 0) "rules" $out -}}
 apiVersion: monitoring.coreos.com/v1

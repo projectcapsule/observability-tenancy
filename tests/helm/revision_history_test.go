@@ -13,12 +13,12 @@ import (
 )
 
 func TestRevisionHistoryLimit(t *testing.T) {
-	charts, err := filepath.Glob("../../charts/*/Chart.yaml")
+	charts, err := filepath.Glob("../../charts/*/templates/deployment.yaml")
 	if err != nil || len(charts) == 0 {
 		t.Fatalf("no charts found: %v", err)
 	}
 	for _, file := range charts {
-		chart := filepath.Dir(file)
+		chart := filepath.Dir(filepath.Dir(file))
 		values, err := filepath.Glob(filepath.Join(chart, "ci", "*.yaml"))
 		if err != nil || len(values) == 0 {
 			t.Fatalf("no CI values for %s: %v", chart, err)
