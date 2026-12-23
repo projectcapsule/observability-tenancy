@@ -24,7 +24,9 @@ rules:
     - list
     - watch
     - get
-{{- if .Values.config.tenant.capsuleTenantLabel }}
+{{- $needsTenant := false }}
+{{- range .Values.config.metricRoutes }}{{- if .capsuleTenant }}{{- $needsTenant = true }}{{- end }}{{- end }}
+{{- if $needsTenant }}
 - apiGroups: [capsule.clastix.io]
   resources: [tenants]
   verbs: [get, list, watch]

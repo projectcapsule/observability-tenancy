@@ -2,7 +2,7 @@
   "id": null,
   "uid": "tenant-billing",
   "title": "Billing",
-  "description": "Cost estimates from Capsule and standard Kubernetes metrics. Fixed fees are prorated over the actual UTC calendar month; CPU uses core-hours and memory GiB-hours. Ingress/egress use an explicitly configured boundary meter. The selected-period amount sums one-minute cost records at the prices active when recorded. Recording gaps are omitted, not billed as free: inspect coverage and completeness. Zero prices disable a charge. Currency: ${currency}.",
+  "description": "Sampled billing estimates from Capsule quota allocations and optional measured resource usage. Ordered tariffs support hourly, daily and UTC calendar-month periods. Inspect coverage and completeness; prices default to zero.",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -50,7 +50,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Cost estimates from Capsule and standard Kubernetes metrics. Fixed fees are prorated over the actual UTC calendar month; CPU uses core-hours and memory GiB-hours. Ingress/egress use an explicitly configured boundary meter. The selected-period amount sums one-minute cost records at the prices active when recorded. Recording gaps are omitted, not billed as free: inspect coverage and completeness. Zero prices disable a charge. Currency: ${currency}."
+        "content": "Costs from Capsule quota allocations and optional measured usage. Ordered tariffs select namespace/Tenant prices and configurable periods. Allocation and measured charges are additive. A ten-minute allocation accrues about one sixth of an hourly tariff. Missing required inputs make totals incomplete. Zero prices disable a charge. Currency: ${currency}."
       }
     },
     {
@@ -104,7 +104,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(sum_over_time(tenant:billing_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range]))",
+          "expr": "sum(sum_over_time(capsule:billing:total_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range]))",
           "legendFormat": "Estimated cost \u00b7 selected period",
           "datasource": {
             "type": "prometheus",
@@ -169,7 +169,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(tenant:billing_total_hourly:rate{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "expr": "sum(capsule:billing:total_hourly:rate{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
           "legendFormat": "Current cost / hour",
           "datasource": {
             "type": "prometheus",
@@ -234,7 +234,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(tenant:billing_monthly_projection{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "expr": "sum(capsule:billing:monthly_projection{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
           "legendFormat": "Current monthly projection",
           "datasource": {
             "type": "prometheus",
@@ -307,7 +307,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * clamp_max((sum(count_over_time(tenant:billing_total_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range])) or (0 * count(count_over_time(tenant:billing_tenant:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range])))) / clamp_min(($__range_s / 60) * count(count_over_time(tenant:billing_tenant:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range])), 1), 1)",
+          "expr": "100 * clamp_max((sum(count_over_time(capsule:billing:total_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range])) or (0 * count(count_over_time(capsule:billing:tenant:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range])))) / clamp_min(($__range_s / 60) * count(count_over_time(capsule:billing:tenant:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range])), 1), 1)",
           "legendFormat": "Charge-record completeness",
           "datasource": {
             "type": "prometheus",
@@ -372,7 +372,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(tenant:billing_namespace_count{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "expr": "sum(capsule:billing:namespace_count{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
           "legendFormat": "Namespaces",
           "datasource": {
             "type": "prometheus",
@@ -388,9 +388,9 @@
     },
     {
       "id": 7,
-      "title": "CPU in use",
+      "title": "Quota resource rows",
       "type": "stat",
-      "description": "",
+      "description": "Distinct namespace/Tenant quota resource quantities reported by Capsule.",
       "gridPos": {
         "x": 6,
         "y": 7,
@@ -399,7 +399,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "cores",
+          "unit": "short",
           "noValue": "No data",
           "color": {
             "mode": "thresholds"
@@ -437,8 +437,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(tenant:billing_cpu_cores{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
-          "legendFormat": "CPU in use",
+          "expr": "count(count by(cluster,tenant,scope,namespace,system,quota,resource) (capsule:billing:quota_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",field=\"Allocated units\"}))",
+          "legendFormat": "Quota resource rows",
           "datasource": {
             "type": "prometheus",
             "uid": "__DATASOURCE_UID__"
@@ -453,9 +453,9 @@
     },
     {
       "id": 8,
-      "title": "Memory working set",
+      "title": "Allocation cost / hour",
       "type": "stat",
-      "description": "",
+      "description": "Current charges from Capsule quota allocations, excluding fixed fees and measured usage.",
       "gridPos": {
         "x": 12,
         "y": 7,
@@ -464,7 +464,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "suffix:GiB",
+          "unit": "currency__CURRENCY__",
           "noValue": "No data",
           "color": {
             "mode": "thresholds"
@@ -502,8 +502,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(tenant:billing_memory_gib{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
-          "legendFormat": "Memory working set",
+          "expr": "sum(capsule:billing:charge_hourly:rate{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",component=\"quota\"})",
+          "legendFormat": "Quota cost / hour",
           "datasource": {
             "type": "prometheus",
             "uid": "__DATASOURCE_UID__"
@@ -571,7 +571,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(tenant:billing_complete:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "expr": "min(capsule:billing:complete:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
           "legendFormat": "All configured charges available",
           "datasource": {
             "type": "prometheus",
@@ -652,7 +652,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by(component) (tenant:billing_component_hourly:rate{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "expr": "sum by(component) (capsule:billing:component_hourly:rate{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
           "legendFormat": "{{component}}",
           "datasource": {
             "type": "prometheus",
@@ -735,7 +735,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(sum_over_time(tenant:billing_total_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__interval]))",
+          "expr": "sum(sum_over_time(capsule:billing:total_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__interval]))",
           "legendFormat": "Estimated cost",
           "datasource": {
             "type": "prometheus",
@@ -754,7 +754,7 @@
       "id": 12,
       "title": "Cost breakdown \u00b7 selected period",
       "type": "barchart",
-      "description": "Components are additive. Partial component history can exist while the complete total is unavailable; inspect completeness above.",
+      "description": "Component records may be partial while a complete total is unavailable. The primary recorded-cost panel includes only complete Tenant totals.",
       "gridPos": {
         "x": 0,
         "y": 19,
@@ -826,7 +826,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_join(sort_desc(topk(15, (sum by(component) (sum_over_time(tenant:billing_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range]))))), \"consumer\", \" / \", \"component\")",
+          "expr": "label_join(sort_desc(topk(15, (sum by(component) (sum_over_time(capsule:billing:cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}[$__range]))))), \"consumer\", \" / \", \"component\")",
           "legendFormat": "{{consumer}}",
           "datasource": {
             "type": "prometheus",
@@ -874,7 +874,7 @@
       "id": 13,
       "title": "All Capsule quota systems",
       "type": "table",
-      "description": "One table for legacy Tenant quotas, GlobalResourceQuota, ResourcePool, CustomQuota and GlobalCustomQuota. Capacity is charged from Assigned units, never by multiplying a shared cap by its namespace count. Shared assignments require explicit fractions. Used values follow exported namespace measurements or a fully assigned scope; unavailable values stay blank. Resource keys select independently configurable unit sizes and monthly prices.",
+      "description": "All five quota systems. Allocated units drive charges. Quota limit units show the configured budget where it can be attributed; shared budgets remain at Tenant scope and are not repeated as namespace allocations. Unselected systems and unconfigured resources have zero prices. Each row carries the matched pricing rule and period.",
       "gridPos": {
         "x": 0,
         "y": 29,
@@ -901,24 +901,8 @@
         "overrides": [
           {
             "matcher": {
-              "id": "byName",
-              "options": "Monthly unit price"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "currency__CURRENCY__"
-              },
-              {
-                "id": "decimals",
-                "value": 4
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Monthly cost"
+              "id": "byRegexp",
+              "options": "Unit price|Hourly cost"
             },
             "properties": [
               {
@@ -947,7 +931,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_join(tenant:billing_quota_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}, \"quota_row\", \" | \", \"cluster\", \"tenant\", \"system\", \"quota\", \"resource\", \"unit\")",
+          "expr": "label_join(capsule:billing:quota_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",namespace=~\"${namespace:regex}|\"}, \"quota_row\", \" | \", \"cluster\", \"tenant\", \"scope\", \"namespace\", \"system\", \"quota\", \"resource\", \"pricing_rule\", \"period\", \"unit\")",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",
@@ -975,13 +959,13 @@
           "options": {
             "indexByName": {
               "quota_row\\field": 0,
-              "Assigned units": 1,
-              "Used units": 2,
-              "Monthly unit price": 3,
-              "Monthly cost": 4
+              "Allocated units": 1,
+              "Quota limit units": 2,
+              "Unit price": 3,
+              "Hourly cost": 4
             },
             "renameByName": {
-              "quota_row\\field": "Cluster | tenant | system | quota | resource | unit"
+              "quota_row\\field": "Cluster | tenant | scope | namespace | system | quota | resource | tariff | period | unit"
             },
             "excludeByName": {}
           }
@@ -991,7 +975,7 @@
           "options": {
             "sort": [
               {
-                "field": "Monthly cost",
+                "field": "Hourly cost",
                 "desc": true
               }
             ]
@@ -1001,9 +985,9 @@
     },
     {
       "id": 14,
-      "title": "Configured non-quota prices",
+      "title": "Matched fixed fees",
       "type": "table",
-      "description": "The period label is the pricing unit: month, namespace-month, core-hour or GiB-hour. Network uses currency per GiB. Quota resource prices appear in the consolidated quota table.",
+      "description": "Configured Tenant and namespace unit fees with the selected tariff and pricing period.",
       "gridPos": {
         "x": 0,
         "y": 43,
@@ -1043,7 +1027,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "tenant:billing_price{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}",
+          "expr": "capsule:billing:price{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"}",
           "legendFormat": "Configured non-quota prices",
           "datasource": {
             "type": "prometheus",
@@ -1074,7 +1058,7 @@
     },
     {
       "id": 15,
-      "title": "Meter and charge availability",
+      "title": "Pricing completeness",
       "type": "timeseries",
       "description": "Missing source metrics cannot be converted to a healthy zero. Raw cross-tenant input metrics stay in the private evaluator; this dashboard reads only this organisation\u2019s billing results.",
       "gridPos": {
@@ -1139,8 +1123,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "min(tenant:billing_inputs_healthy:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
-          "legendFormat": "Inputs healthy",
+          "expr": "min(capsule:billing:complete:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "legendFormat": "Tenant totals complete",
           "datasource": {
             "type": "prometheus",
             "uid": "__DATASOURCE_UID__"
@@ -1153,8 +1137,8 @@
         },
         {
           "refId": "B",
-          "expr": "min(tenant:billing_complete:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
-          "legendFormat": "Configured charges complete",
+          "expr": "min(capsule:billing:namespace_complete:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\"})",
+          "legendFormat": "Namespace totals complete",
           "datasource": {
             "type": "prometheus",
             "uid": "__DATASOURCE_UID__"
@@ -1164,6 +1148,322 @@
           "interval": "1m",
           "editorMode": "code",
           "format": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Top namespaces by recorded cost",
+      "type": "barchart",
+      "description": "Namespace fees and quota allocated charges at their selected tariff. Tenant fees and Tenant-scoped quota quantities remain at Tenant scope.",
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currency__CURRENCY__",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "gradientMode": "none",
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Consumer"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "string"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "none",
+        "showValue": "always",
+        "xField": "Consumer",
+        "barWidth": 0.85,
+        "groupWidth": 0.75,
+        "barRadius": 0.1,
+        "xTickLabelRotation": 0,
+        "xTickLabelMaxLength": 55,
+        "xTickLabelSpacing": 0,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "__DATASOURCE_UID__"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(sort_desc(topk(15, sum by(cluster,tenant,namespace) (sum_over_time(capsule:billing:namespace_cost:sum{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",namespace=~\"${namespace:regex}\",currency=~\"${currency:regex}\"}[$__range])))), \"consumer\", \" / \", \"tenant\", \"namespace\")",
+          "legendFormat": "{{consumer}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "__DATASOURCE_UID__"
+          },
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "component": true,
+              "cluster": true,
+              "tenant": true,
+              "namespace": true
+            },
+            "indexByName": {
+              "consumer": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "consumer": "Consumer"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "Namespace cost / hour",
+      "type": "timeseries",
+      "description": "Namespace fees, quota allocations and optional measured consumption at the matched tariff. Tenant fees and Tenant-scoped allocations remain at Tenant scope.",
+      "gridPos": {
+        "x": 0,
+        "y": 69,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currency__CURRENCY__",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "__DATASOURCE_UID__"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "capsule:billing:namespace_total_hourly:rate{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",namespace=~\"${namespace:regex}\",currency=~\"${currency:regex}\"}",
+          "legendFormat": "{{tenant}} / {{namespace}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "__DATASOURCE_UID__"
+          },
+          "instant": false,
+          "range": true,
+          "interval": "1m",
+          "editorMode": "code",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "title": "Measured resource usage",
+      "type": "table",
+      "description": "Optional usage.queries measurements, counted once per namespace independently of quota systems. Values use the tariff unitSize and period. Missing positive-priced inputs make totals incomplete.",
+      "gridPos": {
+        "x": 0,
+        "y": 77,
+        "w": 24,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Unit price|Hourly cost"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currency__CURRENCY__"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "__DATASOURCE_UID__"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(capsule:billing:usage_detail{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\",currency=~\"${currency:regex}\",namespace=~\"${namespace:regex}|\"}, \"usage_row\", \" | \", \"cluster\", \"tenant\", \"namespace\", \"resource\", \"pricing_rule\", \"period\", \"unit\")",
+          "legendFormat": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "__DATASOURCE_UID__"
+          },
+          "instant": true,
+          "range": false,
+          "interval": "1m",
+          "editorMode": "code",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "usage_row",
+            "columnField": "field",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "usage_row\\field": 0,
+              "Measured units": 1,
+              "Unit price": 2,
+              "Hourly cost": 3
+            },
+            "renameByName": {
+              "usage_row\\field": "Cluster | tenant | namespace | resource | tariff | period | unit"
+            },
+            "excludeByName": {}
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Hourly cost",
+                "desc": true
+              }
+            ]
+          }
         }
       ]
     }
@@ -1179,10 +1479,10 @@
           "uid": "__DATASOURCE_UID__"
         },
         "query": {
-          "query": "label_values(tenant:billing_tenant:info, cluster)",
+          "query": "label_values(capsule:billing:tenant:info, cluster)",
           "refId": "StandardVariableQuery"
         },
-        "definition": "label_values(tenant:billing_tenant:info, cluster)",
+        "definition": "label_values(capsule:billing:tenant:info, cluster)",
         "refresh": 2,
         "includeAll": true,
         "multi": true,
@@ -1204,10 +1504,10 @@
           "uid": "__DATASOURCE_UID__"
         },
         "query": {
-          "query": "label_values(tenant:billing_tenant:info{cluster=~\"${cluster:regex}\"}, tenant)",
+          "query": "label_values(capsule:billing:tenant:info{cluster=~\"${cluster:regex}\"}, tenant)",
           "refId": "StandardVariableQuery"
         },
-        "definition": "label_values(tenant:billing_tenant:info{cluster=~\"${cluster:regex}\"}, tenant)",
+        "definition": "label_values(capsule:billing:tenant:info{cluster=~\"${cluster:regex}\"}, tenant)",
         "refresh": 2,
         "includeAll": true,
         "multi": true,
@@ -1229,10 +1529,10 @@
           "uid": "__DATASOURCE_UID__"
         },
         "query": {
-          "query": "label_values(tenant:billing_tenant:info, currency)",
+          "query": "label_values(capsule:billing:tenant:info, currency)",
           "refId": "StandardVariableQuery"
         },
-        "definition": "label_values(tenant:billing_tenant:info, currency)",
+        "definition": "label_values(capsule:billing:tenant:info, currency)",
         "refresh": 2,
         "includeAll": false,
         "multi": false,
@@ -1241,6 +1541,31 @@
         "current": {
           "text": "__CURRENCY__",
           "value": "__CURRENCY__",
+          "selected": true
+        },
+        "options": []
+      },
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "__DATASOURCE_UID__"
+        },
+        "query": {
+          "query": "label_values(capsule:billing:namespace:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\"}, namespace)",
+          "refId": "StandardVariableQuery"
+        },
+        "definition": "label_values(capsule:billing:namespace:info{cluster=~\"${cluster:regex}\",tenant=~\"${tenant:regex}\"}, namespace)",
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "sort": 1,
+        "current": {
+          "text": "All",
+          "value": "$__all",
           "selected": true
         },
         "options": []

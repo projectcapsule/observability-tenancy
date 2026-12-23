@@ -8,9 +8,11 @@ when the annotation is absent. Ingestion requires one resolved org; conflicting
 label/annotation values and multi-org annotations are rejected. Namespace/account
 selectors remain labels under `observability.addons.projectcapsule.dev/`.
 
-Optional `config.tenant.capsuleTenantLabel` routing resolves namespace-less metrics
-through watched Capsule Tenant metadata, including tenants with no namespaces.
-Namespace routing stays authoritative. See the [billing guide](../../docs/content/docs/metrics/billing.md).
+Optional `config.metricRoutes` CEL rules can inspect every metric label and
+compute destination org IDs, or resolve Capsule Tenant metadata from any label.
+All matching destinations receive one copy per series. Namespace routing is the
+fallback when none matches. See [usage](../../docs/content/docs/metrics/cortex-proxy/usage.md)
+and the [billing guide](../../docs/content/docs/metrics/billing.md).
 
 ## Installation
 

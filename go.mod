@@ -9,6 +9,7 @@ require (
 	github.com/creasty/defaults v1.11.0
 	github.com/go-logr/logr v1.4.4
 	github.com/golang/snappy v1.0.0
+	github.com/google/cel-go v0.31.0
 	github.com/google/uuid v1.6.0
 	github.com/grafana/loki/pkg/push v0.0.0-20261120230041-acaa752c17c1
 	github.com/hashicorp/go-multierror v1.1.1
@@ -74,7 +75,6 @@ require (
 	github.com/go-sprout/sprout v1.1.2 // indirect
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
-	github.com/google/cel-go v0.31.0 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 // indirect

@@ -1,0 +1,12 @@
+# Overlay docs/examples/billing/values.yaml. This writes only the aggregate
+# billing results directly into a central Mimir/Cortex org. Adapt both values.
+# If the central store already has all raw inputs, install/export just the rules
+# instead of running an additional evaluator (prometheus.enabled: false).
+prometheus:
+  remoteWriteURL: http://mimir-gateway.monitoring.svc/api/v1/push
+  remoteWriteHeaders:
+    X-Scope-OrgID: central
+# Import into an administrator-owned central datasource/dashboard profile.
+# Tenant dashboard variables alone must not grant access to a shared org.
+dashboard:
+  enabled: false

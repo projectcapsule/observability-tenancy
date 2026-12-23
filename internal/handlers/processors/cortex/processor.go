@@ -15,11 +15,27 @@ import (
 	"github.com/peak-scale/observability-tenancy/internal/stores"
 )
 
-func NewCortexProcessor(log logr.Logger, c config.Config, store *stores.NamespaceStore, metrics *metrics.ProxyRecorder) *handler.Handler {
-	return handler.NewHandler(log, c, store, metrics, "cortex-tenant", process, fillRequestHeaders)
+func NewCortexProcessor(log logr.Logger, c config.Config, store *stores.NamespaceStore, metrics *metrics.ProxyRecorder) (*handler.Handler, error) {
+	routes, err := compileMetricRoutes(c.MetricRoutes)
+	if err != nil {
+		return nil, err
+	}
+
+	processor := process
+	if len(routes) > 0 {
+		processor = func(h *handler.Handler, req *fh.Request, decoded []byte) ([]handler.TenantRequest, error) {
+			return processWithRoutes(h, req, decoded, routes)
+		}
+	}
+
+	return handler.NewHandler(log, c, store, metrics, "cortex-tenant", processor, fillRequestHeaders), nil
 }
 
 func process(h *handler.Handler, req *fh.Request, decoded []byte) ([]handler.TenantRequest, error) {
+	return processWithRoutes(h, req, decoded, nil)
+}
+
+func processWithRoutes(h *handler.Handler, req *fh.Request, decoded []byte, routes metricRoutes) ([]handler.TenantRequest, error) {
 	wr := &prompb.WriteRequest{}
 	if err := wr.Unmarshal(decoded); err != nil {
 		return nil, fmt.Errorf("unable to unmarshal protobuf: %w", err)
@@ -29,26 +45,49 @@ func process(h *handler.Handler, req *fh.Request, decoded []byte) ([]handler.Ten
 		return nil, fmt.Errorf("no streams found in the request")
 	}
 
-	return createTenantRequests(h, req, wr)
+	if len(routes) == 0 {
+		return createTenantRequests(h, req, wr)
+	}
+
+	return createTenantRequestsWithRoutes(h, req, wr, routes)
 }
 
 func createTenantRequests(h *handler.Handler, req *fh.Request, wr *prompb.WriteRequest) ([]handler.TenantRequest, error) {
+	return createTenantRequestsWithRoutes(h, req, wr, nil)
+}
+
+func createTenantRequestsWithRoutes(h *handler.Handler, req *fh.Request, wr *prompb.WriteRequest, routes metricRoutes) ([]handler.TenantRequest, error) {
 	batches := make(map[string]*prompb.WriteRequest)
 
 	resolver := handler.NewTenantResolver(h, req)
+
 	for _, ts := range wr.Timeseries {
-		tenant, err := processTimeseries(h, resolver, &ts)
+		destinations, err := routes.evaluate(ts.Labels, resolver)
 		if err != nil {
 			return nil, err
 		}
 
-		batch := batches[tenant]
-		if batch == nil {
-			batch = &prompb.WriteRequest{}
-			batches[tenant] = batch
-		}
+		if len(destinations) == 0 {
+			tenant, err := processTimeseries(h, resolver, &ts)
+			if err != nil {
+				return nil, err
+			}
 
-		batch.Timeseries = append(batch.Timeseries, ts)
+			appendTimeseries(batches, tenant, ts)
+
+			continue
+		}
+		// Rules read original labels. Rewriting one destination must not
+		// mutate the labels forwarded to another organisation.
+		for _, destination := range destinations {
+			out := ts
+			if len(destination.target.Labels) > 0 || h.Config.Tenant.TenantLabel != "" || len(destination.removeLabels) > 0 {
+				out.Labels = slices.Clone(ts.Labels)
+				rewriteTimeseries(h, &out, destination.target, destination.removeLabels)
+			}
+
+			appendTimeseries(batches, destination.target.ID, out)
+		}
 	}
 
 	requests := make([]handler.TenantRequest, 0, len(batches))
@@ -67,75 +106,67 @@ func createTenantRequests(h *handler.Handler, req *fh.Request, wr *prompb.WriteR
 	return requests, nil
 }
 
-func processTimeseries(h *handler.Handler, resolver *handler.TenantResolver, ts *prompb.TimeSeries) (string, error) {
-	var (
-		namespace, namespaceLabel string
-		capsuleTenant             string
-	)
+func appendTimeseries(batches map[string]*prompb.WriteRequest, org string, ts prompb.TimeSeries) {
+	batch := batches[org]
+	if batch == nil {
+		batch = &prompb.WriteRequest{}
+		batches[org] = batch
+	}
 
-	capsuleLabelSeen := false
+	batch.Timeseries = append(batch.Timeseries, ts)
+}
+
+func processTimeseries(h *handler.Handler, resolver *handler.TenantResolver, ts *prompb.TimeSeries) (string, error) {
+	var namespace, routingLabel string
 
 	debug := h.Log.V(5)
-	for _, l := range ts.Labels {
-		if h.Config.Tenant.CapsuleTenantLabel != "" && l.Name == h.Config.Tenant.CapsuleTenantLabel {
-			if capsuleLabelSeen && capsuleTenant != l.Value {
-				return "", fmt.Errorf("conflicting Capsule Tenant routing labels")
-			}
-
-			capsuleTenant, capsuleLabelSeen = l.Value, true
-		}
-
+	for _, label := range ts.Labels {
 		for _, configuredLabel := range h.Config.Tenant.Labels {
-			if l.Name == configuredLabel {
+			if label.Name == configuredLabel {
 				if debug.Enabled() {
-					debug.Info("found", "label", configuredLabel, "value", l.Value)
+					debug.Info("found", "label", configuredLabel, "value", label.Value)
 				}
 
-				namespace, namespaceLabel = l.Value, l.Name
+				namespace, routingLabel = label.Value, label.Name
 
 				break
 			}
 		}
 	}
 
-	var (
-		tenant handler.ResolvedTenant
-		err    error
-	)
-	if namespace == "" && capsuleLabelSeen {
-		tenant, err = resolver.ResolveCapsule(capsuleTenant)
-		namespaceLabel = h.Config.Tenant.CapsuleTenantLabel
-	} else {
-		tenant, err = resolver.Resolve(namespace)
-	}
-
+	tenant, err := resolver.Resolve(namespace)
 	if err != nil {
 		return "", err
 	}
 
-	for name, value := range tenant.Labels {
+	var removeLabels []string
+	if h.Config.Tenant.LabelRemove && routingLabel != "" {
+		removeLabels = []string{routingLabel}
+	}
+
+	rewriteTimeseries(h, ts, tenant, removeLabels)
+
+	return tenant.ID, nil
+}
+
+func rewriteTimeseries(h *handler.Handler, ts *prompb.TimeSeries, target handler.ResolvedTenant, removeLabels []string) {
+	for name, value := range target.Labels {
 		ts.Labels = setLabel(ts.Labels, name, value)
 	}
 
 	if name := h.Config.Tenant.TenantLabel; name != "" {
-		ts.Labels = setLabel(ts.Labels, name, tenant.ID)
+		ts.Labels = setLabel(ts.Labels, name, target.ID)
 	}
 
-	if h.Config.Tenant.LabelRemove && namespaceLabel != "" {
-		for i, label := range ts.Labels {
-			if label.Name == namespaceLabel {
-				ts.Labels = slices.Delete(ts.Labels, i, i+1)
-
-				break
-			}
-		}
+	if len(removeLabels) > 0 {
+		ts.Labels = slices.DeleteFunc(ts.Labels, func(label prompb.Label) bool {
+			return slices.Contains(removeLabels, label.Name)
+		})
 	}
-	// Keep remote-write labels ordered and avoid duplicates when adding labels.
-	if len(tenant.Labels) > 0 || h.Config.Tenant.TenantLabel != "" {
+
+	if len(target.Labels) > 0 || h.Config.Tenant.TenantLabel != "" {
 		slices.SortFunc(ts.Labels, func(a, b prompb.Label) int { return strings.Compare(a.Name, b.Name) })
 	}
-
-	return tenant.ID, nil
 }
 
 func setLabel(labels []prompb.Label, name, value string) []prompb.Label {

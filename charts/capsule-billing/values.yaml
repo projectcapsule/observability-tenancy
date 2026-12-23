@@ -1,42 +1,50 @@
-# All prices are currency units, without tax. Zero disables a charge.
+# Zero disables a charge. Capsule quotas report allocated quantities.
 cluster: ""
 pricing:
   currency: USD
-  tenantMonthly: 0
-  namespaceMonthly: 0
-  cpuCoreHour: 0
-  memoryGiBHour: 0
-  ingressGiB: 0
-  egressGiB: 0
-  # Every native or custom resource key is supported. Unknown keys remain
-  # visible, priced at zero, in raw units. Sizes are native quantity units:
-  # CPU cores, memory/storage bytes, or a custom quota's own unit.
-  resources:
-    requests.cpu: {monthly: 0, unitSize: 1, unit: cores}
-    limits.cpu: {monthly: 0, unitSize: 1, unit: cores}
-    requests.memory: {monthly: 0, unitSize: 1073741824, unit: GiB}
-    limits.memory: {monthly: 0, unitSize: 1073741824, unit: GiB}
-    requests.storage: {monthly: 0, unitSize: 1073741824, unit: GiB}
-# Explicit allocation contracts for global quotas/pools. A fraction is capacity
-# assigned to the tenant, not an estimate of its actual usage. Fractions for a
-# cluster/system/quota must sum to at most 1. Never infer ownership from names.
-# Otherwise infer a full assignment only when every observed namespace belongs
-# to the same tenant. Zero-namespace/shared global quotas need an explicit entry.
-quotaAssignments: []
-# - {system: GlobalCustomQuota, quota: example, tenant: team-a, fraction: 1}
+  # First match wins independently for each namespace and Tenant. A rule is a
+  # complete tariff: omitted fees/resources cost zero. Keep a final catch-all.
+  rules:
+  - name: default
+    match: {}
+    quotaSystems: [TenantResourceQuota, GlobalResourceQuota, ResourcePool, CustomQuota, GlobalCustomQuota]
+    tenant: {price: 0, period: month}
+    namespace: {price: 0, period: month}
+    resources:
+      requests.cpu: {price: 0, period: hour, unitSize: 1, unit: cores}
+      limits.cpu: {price: 0, period: hour, unitSize: 1, unit: cores}
+      requests.memory: {price: 0, period: hour, unitSize: 1073741824, unit: GiB}
+      limits.memory: {price: 0, period: hour, unitSize: 1073741824, unit: GiB}
+      requests.storage: {price: 0, period: month, unitSize: 1073741824, unit: GiB}
+usage:
+  enabled: false
+  # All authoritative usage scrape targets must be healthy for measured billing.
+  healthSelector: 'billing_source="usage"'
+  # Optional proof used by the default CPU/memory queries for empty namespaces.
+  # Requires healthy metadata and pod inventory. Set to "" to disable the proof.
+  emptyNamespacesQuery: >-
+    (max by(cluster,namespace) (kube_namespace_status_phase{phase="Active"} == 1)
+    unless on(cluster,namespace) max by(cluster,namespace) (kube_pod_status_phase{phase=~"Pending|Running|Unknown"} == 1))
+    and on(cluster) (count by(cluster) (kube_pod_status_phase) > 0)
+  # PromQL instant vectors with exactly one finite, nonnegative quantity per
+  # (cluster, namespace). Keys map to pricing resources used.<key>. Queries own
+  # container filtering and deduplication; defaults use cAdvisor cores and bytes.
+  queries:
+    cpu: >-
+      sum by(cluster,namespace) (max by(cluster,namespace,pod,container,id) (
+      rate(container_cpu_usage_seconds_total{namespace!="",pod!="",container!="",container!="POD",cpu=~"total|"}[1m])))
+      or on(cluster,namespace) (capsule:billing:internal:empty_namespace:info * 0)
+    memory: >-
+      sum by(cluster,namespace) (max by(cluster,namespace,pod,container,id) (
+      avg_over_time(container_memory_working_set_bytes{namespace!="",pod!="",container!="",container!="POD"}[1m])))
+      or on(cluster,namespace) (capsule:billing:internal:empty_namespace:info * 0)
 metrics:
-  cpu: container_cpu_usage_seconds_total
-  memory: container_memory_working_set_bytes
-  containerSelector: 'namespace!="",container!="",container!="POD"'
-  rateWindow: 2m
   capsuleHealthSelector: 'billing_source="capsule"'
-  usageHealthSelector: 'billing_source="usage"'
-  networkHealthSelector: 'billing_source="network"'
-  inventoryHealthSelector: 'billing_source="inventory"'
-  # An explicit, tenant-attributable boundary meter, in bytes/second, with
-  # cluster,namespace labels. Disabled by default. Pod RX/TX is not a boundary.
-  ingressBytesPerSecond: ""
-  egressBytesPerSecond: ""
+  metadataHealthSelector: 'billing_source="metadata"'
+  # Only needed for pricing rules with the corresponding label selector.
+  # Export the selected Kubernetes keys as label_<sanitized_key>.
+  namespaceLabels: kube_namespace_labels
+  tenantLabels: kube_customresource_capsule_tenant_labels
 ruleLabels:
   # Keep the private evaluator's rules out of organisation rule distributors.
   observability.addons.projectcapsule.dev/rule-scope: disabled
@@ -45,8 +53,10 @@ prometheus:
   image: quay.io/prometheus/prometheus:v3.15.0-distroless
   version: v3.15.0
   remoteWriteURL: ""
+  # Optional backend headers when writing directly to a central Mimir/Cortex org.
+  remoteWriteHeaders: {}
   # Standard Prometheus scrape_configs, supplied by the installation. Preserve
-  # cluster/namespace and label sources billing_source=capsule|usage|inventory.
+  # cluster/namespace and label sources billing_source=capsule|usage|metadata.
   scrapeConfigs: []
   storage: 2Gi
   storageClassName: ""
@@ -59,5 +69,5 @@ dashboard:
   uid: tenant-billing
   folderUID: tenant-billing-folder
   folderTitle: Billing
-  instanceSelector:
-    matchLabels: {capsule-billing: enabled}
+  # Explicit administrator-owned Grafana instance selector, required if enabled.
+  instanceSelector: {}

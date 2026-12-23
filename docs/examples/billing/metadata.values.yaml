@@ -1,0 +1,61 @@
+# Values overlay for the kube-state-metrics dependency of kube-prometheus-stack.
+# Merge these with existing custom-resource entries instead of replacing them.
+kube-state-metrics:
+  metricLabelsAllowlist:
+  - namespaces=[environment]
+  rbac:
+    extraRules:
+    - apiGroups: [capsule.clastix.io]
+      resources: [tenants, globalresourcequotas, globalcustomquotas]
+      verbs: [list, watch]
+  customResourceState:
+    enabled: true
+    config:
+      spec:
+        resources:
+        - groupVersionKind:
+            group: capsule.clastix.io
+            version: v1beta2
+            kind: Tenant
+          metricNamePrefix: kube_customresource_capsule
+          metrics:
+          - name: tenant_labels
+            help: Tenant labels available for billing selectors.
+            labelsFromPath:
+              tenant: [metadata, name]
+              "label_*": [metadata, labels]
+            each:
+              type: Info
+              info: {}
+        - groupVersionKind:
+            group: capsule.clastix.io
+            version: v1beta2
+            kind: GlobalResourceQuota
+          metricNamePrefix: kube_customresource_capsule
+          labelsFromPath:
+            global_resource_quota: [metadata, name]
+          metrics:
+          - name: global_resource_quota_info
+            help: Declared Tenant ownership, only when the owner label exists.
+            each:
+              type: Info
+              info:
+                path: [metadata, labels, projectcapsule.dev/tenant]
+                labelsFromPath:
+                  tenant: []
+        - groupVersionKind:
+            group: capsule.clastix.io
+            version: v1beta2
+            kind: GlobalCustomQuota
+          metricNamePrefix: kube_customresource_capsule
+          labelsFromPath:
+            custom_quota: [metadata, name]
+          metrics:
+          - name: global_custom_quota_info
+            help: Declared Tenant ownership, only when the owner label exists.
+            each:
+              type: Info
+              info:
+                path: [metadata, labels, projectcapsule.dev/tenant]
+                labelsFromPath:
+                  tenant: []

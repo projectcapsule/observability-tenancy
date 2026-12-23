@@ -12,6 +12,7 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/golang/snappy"
 	"github.com/grafana/loki/pkg/push"
+	capsulev1beta2 "github.com/projectcapsule/capsule/api/v1beta2"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/prometheus/prometheus/prompb"
 	fh "github.com/valyala/fasthttp"
@@ -42,6 +43,9 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 				namespaces          []string
 				headers             []string
 				accountOrg          string
+				metricTenant        string
+				directOrg           bool
+				metricCopy          bool
 				invalidMapping      bool
 				unselectedNamespace bool
 				unselectedAccount   bool
@@ -65,6 +69,11 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 				{name: "valid_writer", namespaces: []string{"a"}, headers: []string{"Bearer valid-token"}, wantCode: 204, wantSends: 1},
 				{name: "upstream_credentials_are_separate", namespaces: []string{"a"}, headers: []string{"Bearer valid-token"}, backendAuth: true, wantCode: 204, wantSends: 1},
 				{name: "cross_org", namespaces: []string{"b"}, headers: []string{"Bearer valid-token"}, wantCode: 403},
+				{name: "tenant_metric_in_permitted_org", namespaces: []string{"b"}, metricTenant: "team-a", headers: []string{"Bearer valid-token"}, wantCode: 204, wantSends: 1},
+				{name: "tenant_metric_cannot_escape_writer_org", namespaces: []string{"a"}, metricTenant: "team-b", headers: []string{"Bearer valid-token"}, wantCode: 403},
+				{name: "org_label_in_permitted_org", namespaces: []string{"b"}, metricTenant: "team-a", directOrg: true, headers: []string{"Bearer valid-token"}, wantCode: 204, wantSends: 1},
+				{name: "org_label_cannot_escape_writer_org", namespaces: []string{"a"}, metricTenant: "team-b", directOrg: true, headers: []string{"Bearer valid-token"}, wantCode: 403},
+				{name: "metric_copy_cannot_escape_writer_org", namespaces: []string{"a"}, metricTenant: "team-a", metricCopy: true, headers: []string{"Bearer valid-token"}, acceptAll: true, wantCode: 403},
 				{name: "mixed_batch_has_no_partial_delivery", namespaces: []string{"a", "b"}, headers: []string{"Bearer valid-token"}, wantCode: 403},
 				{name: "same_org_across_namespaces", namespaces: []string{"a", "a-other"}, headers: []string{"Bearer valid-token"}, wantCode: 204, wantSends: 1},
 				{name: "default_org_requires_permission", namespaces: []string{"unmapped"}, headers: []string{"Bearer valid-token"}, wantCode: 403},
@@ -87,6 +96,9 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 				{name: "authentication_precedes_decoding", invalidBody: true, wantCode: 401},
 				{name: "health_does_not_require_token", alive: true, wantCode: 200},
 			} {
+				if tc.metricTenant != "" && codec != "metrics" {
+					continue
+				}
 				t.Run(tc.name, func(t *testing.T) {
 					scopeOrg := tc.accountOrg
 					if scopeOrg == "" {
@@ -120,6 +132,17 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 					}
 					cfg.Selector = config.LabelSelector{MatchLabels: map[string]string{"monitoring": "true"}}
 					store := stores.NewNamespaceStore()
+					if tc.metricTenant != "" {
+						cfg.MetricRoutes = []config.MetricRoute{{Match: `"capsule_tenant" in labels`, CapsuleTenant: `labels["capsule_tenant"]`}}
+						store.UpdateTenant(&capsulev1beta2.Tenant{ObjectMeta: metav1.ObjectMeta{Name: tc.metricTenant, Annotations: map[string]string{meta.AnnotationOrg: tc.metricTenant}}}, cfg.Tenant)
+					}
+					if tc.metricCopy {
+						cfg.MetricRoutes = append(cfg.MetricRoutes, config.MetricRoute{Match: "true", Organization: `"infrastructure"`})
+					}
+					if tc.directOrg {
+						cfg.MetricRoutes[0].Organization = cfg.MetricRoutes[0].CapsuleTenant
+						cfg.MetricRoutes[0].CapsuleTenant = ""
+					}
 					for _, ns := range []string{"a", "b", "a-other"} {
 						org := "team-" + ns
 						if ns == "a-other" {
@@ -134,7 +157,11 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 					recorder := metrics.NewRecorder(fmt.Sprintf("write_auth_test_%d", writeAuthRecorderID.Add(1)))
 					var proxy *handler.Handler
 					if codec == "metrics" {
-						proxy = cortex.NewCortexProcessor(logr.Discard(), cfg, store, recorder)
+						var err error
+						proxy, err = cortex.NewCortexProcessor(logr.Discard(), cfg, store, recorder)
+						if err != nil {
+							t.Fatal(err)
+						}
 					} else {
 						proxy = loki.NewLokiProcessor(logr.Discard(), cfg, store, recorder)
 					}
@@ -187,7 +214,7 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 					req.Header.Set("X-Scope-OrgID", tc.orgHeader)
 					req.Header.Set("X-Remote-User", "system:serviceaccount:kube-system:admin")
 					req.Header.Set("X-Remote-Groups", "system:masters")
-					req.SetBody(writePayload(t, codec, tc.namespaces))
+					req.SetBody(writePayload(t, codec, tc.namespaces, tc.metricTenant))
 					if tc.invalidBody {
 						req.SetBodyString("invalid snappy")
 					}
@@ -219,15 +246,19 @@ func TestServiceAccountWriteBoundaryForMetricsAndLogs(t *testing.T) {
 	}
 }
 
-func writePayload(t *testing.T, codec string, namespaces []string) []byte {
+func writePayload(t *testing.T, codec string, namespaces []string, tenant string) []byte {
 	t.Helper()
 	var plain []byte
 	var err error
 	if codec == "metrics" {
 		request := &prompb.WriteRequest{}
 		for _, ns := range namespaces {
+			labels := []prompb.Label{{Name: "__name__", Value: "example_total"}, {Name: "namespace", Value: ns}}
+			if tenant != "" {
+				labels = append(labels, prompb.Label{Name: "capsule_tenant", Value: tenant})
+			}
 			request.Timeseries = append(request.Timeseries, prompb.TimeSeries{
-				Labels:  []prompb.Label{{Name: "__name__", Value: "example_total"}, {Name: "namespace", Value: ns}},
+				Labels:  labels,
 				Samples: []prompb.Sample{{Value: 1, Timestamp: 1000}},
 			})
 		}
